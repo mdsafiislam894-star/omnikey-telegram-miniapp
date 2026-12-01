@@ -49,8 +49,8 @@ export async function saveBgPassphrase(pass) {
     if (!globalThis.chrome?.storage?.local) return;
     const st = await chrome.storage.local.get('authproPinEnabled');
     if (st?.authproPinEnabled) {
-      // When Vault PIN lock is enabled, keep passphrase in RAM session only (never persist wrapKey+cipher together on disk)
-      await chrome.storage.local.remove([BG_SYNC_PASS_ENV_KEY, BG_SYNC_WRAP_KEY]);
+      // When Vault PIN lock is enabled, keep passphrase in RAM session only (preserve BG_SYNC_WRAP_KEY for OAuth secrets)
+      await chrome.storage.local.remove([BG_SYNC_PASS_ENV_KEY]);
       return;
     }
     const key = await getOrCreateWrapKey();
@@ -354,6 +354,7 @@ export async function saveOAuthClientSecret(secret) {
   }
   const env = await encryptSecretString(clean);
   if (env) await chrome.storage.local.set({ [OAUTH_SECRET_ENV_KEY]: env });
+  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
 }
 
 export async function loadOAuthClientSecret() {
@@ -367,10 +368,12 @@ export async function saveOAuthRefreshToken(rt) {
   if (!globalThis.chrome?.storage?.local) return;
   if (!clean) {
     await chrome.storage.local.remove(OAUTH_REFRESH_ENV_KEY);
+    globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
     return;
   }
   const env = await encryptSecretString(clean);
   if (env) await chrome.storage.local.set({ [OAUTH_REFRESH_ENV_KEY]: env });
+  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
 }
 
 export async function loadOAuthRefreshToken() {

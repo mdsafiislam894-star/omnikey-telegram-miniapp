@@ -62,6 +62,12 @@ function saveSession(s) {
   if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
   else localStorage.removeItem(SESSION_KEY);
   mirrorDriveCredentials(s);
+  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
+}
+
+export function reloadSessionFromStorage() {
+  session = loadSession();
+  return getUser();
 }
 
 export function clearLocalSessionOnly() {
@@ -111,8 +117,14 @@ export const isConfigured = () => {
   return !!cid && !cid.startsWith('YOUR_CLIENT_ID');
 };
 
-export const getUser = () => (session ? { sub: session.sub || session.email, email: session.email, name: session.name, picture: session.picture } : null);
-export const hasValidToken = () => !!session && session.expiresAt > Date.now() + 30000;
+export const getUser = () => {
+  if (!session) session = loadSession();
+  return session ? { sub: session.sub || session.email, email: session.email, name: session.name, picture: session.picture } : null;
+};
+export const hasValidToken = () => {
+  if (!session) session = loadSession();
+  return !!session && !!session.token && session.token !== 'pending' && session.expiresAt > Date.now() + 30000;
+};
 export const getAccessToken = () => (session?.token || '');
 export async function getTokenHealth() {
   const perm = await hasOAuthRefreshToken().catch(() => false);
@@ -140,11 +152,15 @@ function launchOAuth(interactive) {
       return reject(new Error('Chrome Identity API পাওয়া যায়নি (এক্সটেনশন হিসেবে লোড করুন)'));
     }
     const redirectUri = getRedirectUri();
+    const stateBytes = crypto.getRandomValues(new Uint8Array(18));
+    const expectedState = Array.from(stateBytes, (b) => b.toString(16).padStart(2, '0')).join('');
     const params = new URLSearchParams({
       client_id: getClientId(),
       redirect_uri: redirectUri,
       response_type: 'token',
       scope: SCOPES,
+      state: expectedState,
+      include_granted_scopes: 'true',
       prompt: interactive ? 'select_account' : 'none',
     });
     if (session?.email) params.set('login_hint', session.email);
@@ -157,6 +173,9 @@ function launchOAuth(interactive) {
       }
       const hash = new URL(responseUrl).hash.replace(/^#/, '');
       const sp = new URLSearchParams(hash);
+      if (sp.get('state') && sp.get('state') !== expectedState) {
+        return reject(new Error('OAuth state যাচাই ব্যর্থ'));
+      }
       const token = sp.get('access_token');
       const err = sp.get('error');
       if (err || !token) return reject(new Error(sp.get('error_description') || err || 'টোকেন পাওয়া যায়নি'));
@@ -217,14 +236,13 @@ export function signOut() {
 }
 
 async function authHeader() {
+  if (!session) session = loadSession();
   if (!session) throw new Error('Google সাইন-ইন করা নেই');
   if (!hasValidToken()) {
     try {
       await signIn(false);
     } catch (e) {
-      const online = typeof navigator === 'undefined' || navigator.onLine !== false;
-      if (online) clearLocalSessionOnly();
-      throw new Error(e?.message || 'সেশন শেষ — আবার Google দিয়ে সাইন-ইন করুন');
+      throw new Error(e?.message || 'সেশন শেষ — Sync মেনু থেকে পুনরায় Google কানেক্ট করুন');
     }
   }
   return { Authorization: `Bearer ${session.token}` };

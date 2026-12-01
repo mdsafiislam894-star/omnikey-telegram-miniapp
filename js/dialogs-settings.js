@@ -148,20 +148,26 @@ export async function openSync(ctx) {
       </div>
     </details>`;
 
-  const m = openModal(user && hasPass ? `
+  const m = openModal(user ? `
     <h3>${ic('cloud')} ডুয়াল ক্লাউড ব্যাকআপ ও সিঙ্ক</h3>
     ${tgCloudCard}
     <div class="user-card">
       ${user.picture ? `<img class="user-pic lg" src="${esc(user.picture)}" alt="">` : ''}
       <div class="info"><div class="issuer">${esc(user.name || user.email)}</div><div class="name">${esc(user.email)}</div></div>
-      <span class="status-pill">${permActive ? 'Google পার্মানেন্ট ✅' : 'Google চালু'}</span>
+      <span class="status-pill">${!hasPass ? 'পাসফ্রেজ বাকি' : (permActive ? 'Google পার্মানেন্ট ✅' : (health.hasValidToken ? 'Google চালু' : 'রিফ্রেশ দরকার'))}</span>
     </div>
-    <p class="hint">সর্বশেষ Google সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
-    ${permActive ? 'Extension ও Telegram অ্যাপের মধ্যে ২-মুখী Google অটো-সিঙ্ক চালু আছে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
-    ${healthHtml}
-    <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই Google ও সব সিঙ্ক করুন</button>
-    ${!permActive ? `<button class="btn block" id="reconn">${ic('key','sm')} পার্মানেন্ট টোকেন অ্যাক্টিভেট করুন</button>` : ''}
-    <button class="btn block" id="pass">${ic('key','sm')} পাসফ্রেজ পরিবর্তন</button>
+    ${hasPass ? `
+      <p class="hint">সর্বশেষ Google সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
+      ${permActive ? 'Extension ও Telegram অ্যাপের মধ্যে ২-মুখী Google অটো-সিঙ্ক চালু আছে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
+      ${healthHtml}
+      <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই Google ও সব সিঙ্ক করুন</button>
+      ${(!health.hasValidToken && !permActive) ? `<button class="btn block" id="reauth">${ic('key','sm')} 🔄 Google টোকেন নবায়ন করুন</button>` : ''}
+      ${!permActive ? `<button class="btn block" id="reconn">${ic('key','sm')} পার্মানেন্ট টোকেন অ্যাক্টিভেট করুন</button>` : ''}
+      <button class="btn block" id="pass">${ic('key','sm')} পাসফ্রেজ পরিবর্তন</button>
+    ` : `
+      <p class="hint">আপনার Google অ্যাকাউন্ট কানেক্ট আছে ✅ — এখন এনক্রিপশন পাসফ্রেজ দিলেই অটো-সিঙ্ক চালু হবে।</p>
+      <button class="btn primary block" id="enterPass">${ic('key','sm')} ব্যাকআপ পাসফ্রেজ দিন / সেট করুন</button>
+    `}
     ${activityHtml}
     ${permBox}
     <button class="btn danger block" id="out" style="margin-top:8px">Google সাইন-আউট</button>` : `
@@ -209,6 +215,10 @@ export async function openSync(ctx) {
     const val = q('#oauthSec').value.trim();
     await drive.saveOAuthClientSecret(val);
     toast(val ? 'Client Secret এনক্রিপ্ট করে সেভ হয়েছে ✓ এখন Google দিয়ে লগইন করুন' : 'Client Secret মুছে ফেলা হয়েছে');
+  };
+  if (q('#enterPass')) q('#enterPass').onclick = async () => { m.close(); await afterSignIn(ctx); };
+  if (q('#reauth')) q('#reauth').onclick = async () => {
+    try { await drive.signIn(true); m.close(); await ctx.doSync(true); toast('Google টোকেন নবায়ন হয়েছে ✅'); } catch (e) { toast(e.message); }
   };
   if (q('#reconn')) q('#reconn').onclick = async () => {
     const val = q('#oauthSec')?.value?.trim();

@@ -3,12 +3,30 @@
 (function () {
   'use strict';
 
-  // Handle OAuth popup/tab redirect callback back to Mini App (works even if COOP severs window.opener)
+  const BOT_API_URL = 'https://omnikey-tg-bot.omnikey-mdsafi.workers.dev';
+
+  async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str || '')));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function extractOAuthState(hrefStr) {
+    try {
+      const u = new URL(hrefStr);
+      const qs = u.searchParams.get('state');
+      if (qs) return qs;
+      const hs = new URLSearchParams(u.hash.replace(/^#/, '')).get('state');
+      return hs || '';
+    } catch { return ''; }
+  }
+
+  // Handle OAuth popup/tab/system-browser redirect callback back to Mini App (survives COOP + Storage Partitioning)
   try {
     const isOAuthReturn = /[#&](access_token|error)=/.test(location.hash) || /[?&](code|error)=/.test(location.search);
     const hasOpener = Boolean(window.opener && window.opener !== window);
     const hasPending = Boolean(localStorage.getItem('__om_oauth_pending_v1'));
-    if (isOAuthReturn && (hasOpener || (window.top === window && hasPending))) {
+    const retState = extractOAuthState(location.href);
+    if (isOAuthReturn && (hasOpener || hasPending || (window.top === window && retState))) {
       const payload = { __omOAuthReturnUrl: location.href, at: Date.now() };
       try { if (hasOpener) window.opener.postMessage(payload, location.origin); } catch (_) {}
       try {
@@ -17,10 +35,19 @@
         ch.close();
       } catch (_) {}
       try { localStorage.setItem('__om_oauth_ret_v1', JSON.stringify({ url: location.href, at: Date.now() })); } catch (_) {}
+      if (retState) {
+        sha256Hex(retState).then((stateHash) =>
+          fetch(`${BOT_API_URL}/api/oauth-relay/push`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ stateHash, url: location.href }),
+          })
+        ).catch(() => {});
+      }
       document.addEventListener('DOMContentLoaded', () => {
-        document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#151311;color:#fff;text-align:center;padding:24px"><div><h2 style="margin:0 0 8px">✅ Google লগইন সম্পন্ন!</h2><p style="opacity:.8;margin:0">এই ট্যাবটি স্বয়ংক্রিয়ভাবে বন্ধ না হলে ম্যানুয়ালি বন্ধ করে OMNIKEY-তে ফিরে যান।</p></div></div>';
+        document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#151311;color:#fff;text-align:center;padding:24px"><div><div style="font-size:40px;margin-bottom:10px">✅</div><h2 style="margin:0 0 8px">Google লগইন সম্পন্ন!</h2><p style="opacity:.8;margin:0;line-height:1.5">এই ট্যাবটি স্বয়ংক্রিয়ভাবে বন্ধ না হলে বন্ধ করে Telegram / OMNIKEY-তে ফিরে যান।</p></div></div>';
       });
-      setTimeout(() => { try { window.close(); } catch (_) {} }, 180);
+      setTimeout(() => { try { window.close(); } catch (_) {} }, 350);
       return;
     }
   } catch (_) {}
@@ -38,7 +65,6 @@
   }
 
   const TG = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
-  const BOT_API_URL = 'https://omnikey-tg-bot.omnikey-mdsafi.workers.dev';
   const LS_PREFIX = '__om_tg_st_v1:';
   const SS_PREFIX = '__om_tg_ss_v1:';
   const changeListeners = new Set();
@@ -246,23 +272,40 @@
         }
         chromeShim.runtime.lastError = null;
         const startedAt = Date.now();
+        let reqState = extractOAuthState(url);
+        let authUrl = url;
+        if (!reqState) {
+          try {
+            const uObj = new URL(url);
+            const sb = crypto.getRandomValues(new Uint8Array(16));
+            reqState = Array.from(sb, (b) => b.toString(16).padStart(2, '0')).join('');
+            uObj.searchParams.set('state', reqState);
+            authUrl = uObj.toString();
+          } catch (_) {}
+        }
+
         try {
           localStorage.removeItem('__om_oauth_ret_v1');
           localStorage.setItem('__om_oauth_pending_v1', String(startedAt));
         } catch (_) {}
 
+        // In native Telegram Desktop/Android/iOS WebView, always open trusted external system browser so Google never blocks WebView
+        const inNativeTgWebView = Boolean(TG && TG.initData && window.parent === window && TG.openLink);
         let opened = false;
-        try {
-          const w = window.open(url, 'omnikey_oauth', 'width=520,height=700');
-          if (w) opened = true;
-        } catch (_) {}
+        if (!inNativeTgWebView) {
+          try {
+            const w = window.open(authUrl, 'omnikey_oauth', 'width=520,height=700');
+            if (w) opened = true;
+          } catch (_) {}
+        }
         if (!opened) {
-          openExternal(url);
+          openExternal(authUrl);
         }
 
         let done = false;
         let bc = null;
         let poll = null;
+        let relayTimer = null;
         let timeoutId = null;
 
         const finish = (retUrl, errMsg) => {
@@ -272,6 +315,7 @@
           window.removeEventListener('storage', onStorage);
           try { bc?.close(); } catch (_) {}
           clearInterval(poll);
+          clearInterval(relayTimer);
           clearTimeout(timeoutId);
           try { localStorage.removeItem('__om_oauth_pending_v1'); } catch (_) {}
           if (retUrl) {
@@ -315,6 +359,26 @@
             }
           } catch (_) {}
         }, 450);
+
+        // Worker Relay Pull (handles Brave Storage Partitioning & Telegram Mobile external browser return!)
+        if (reqState) {
+          sha256Hex(reqState).then((stateHash) => {
+            if (done) return;
+            const checkRelay = async () => {
+              if (done) return;
+              try {
+                const r = await fetch(`${BOT_API_URL}/api/oauth-relay/pull`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ stateHash, initData: TG?.initData || '' }),
+                });
+                const d = await r.json().catch(() => null);
+                if (d?.ok && d?.found && d?.url) finish(d.url);
+              } catch (_) {}
+            };
+            relayTimer = setInterval(checkRelay, 1200);
+          }).catch(() => {});
+        }
 
         timeoutId = setTimeout(() => {
           finish(undefined, 'লগইন টাইম-আউট — পপআপ/Redirect URI কনফিগারেশন পরীক্ষা করুন');
@@ -373,6 +437,67 @@
       const raw = await tgCloudGet('om_bk_meta');
       return raw ? JSON.parse(raw) : null;
     } catch { return null; }
+  }
+
+  async function syncSessionMirror() {
+    if (!TG?.CloudStorage) return false;
+    try {
+      const st = await localArea.get([
+        'vkBgDriveSession_v1',
+        'dropkey_google_token_v8',
+        'vkBgSyncWrapKey_v1',
+        'omOauthSecretEnv_v1',
+        'omOauthRefreshEnv_v1',
+        'authproPinEnabled',
+        'clientId',
+      ]);
+      const payload = {
+        g: localStorage.getItem('authpro.google.v1') || null,
+        sm: localStorage.getItem('authpro.syncmeta.v1') || null,
+        cid: localStorage.getItem('authpro.clientid.v1') || null,
+        pass: st.authproPinEnabled ? null : (localStorage.getItem('authpro.pass.v1') || null),
+        bg: st.vkBgDriveSession_v1 || null,
+        dk: st.dropkey_google_token_v8 || null,
+        wk: st.vkBgSyncWrapKey_v1 || null,
+        rs: st.omOauthSecretEnv_v1 || null,
+        rr: st.omOauthRefreshEnv_v1 || null,
+        mcid: st.clientId || null,
+        at: Date.now(),
+      };
+      const raw = JSON.stringify(payload);
+      if (raw.length <= 3950) {
+        await tgCloudSet('om_tg_sess_v1', raw);
+      }
+      return true;
+    } catch { return false; }
+  }
+
+  async function hydrateSession() {
+    if (!TG?.CloudStorage) return false;
+    try {
+      const raw = await tgCloudGet('om_tg_sess_v1');
+      if (!raw) return false;
+      const p = JSON.parse(raw);
+      let restored = false;
+      if (p.g && !localStorage.getItem('authpro.google.v1')) {
+        localStorage.setItem('authpro.google.v1', p.g);
+        restored = true;
+      }
+      if (p.sm && !localStorage.getItem('authpro.syncmeta.v1')) localStorage.setItem('authpro.syncmeta.v1', p.sm);
+      if (p.cid && !localStorage.getItem('authpro.clientid.v1')) localStorage.setItem('authpro.clientid.v1', p.cid);
+      if (p.pass && !localStorage.getItem('authpro.pass.v1')) localStorage.setItem('authpro.pass.v1', p.pass);
+
+      const cur = await localArea.get(['vkBgDriveSession_v1', 'dropkey_google_token_v8', 'vkBgSyncWrapKey_v1', 'omOauthSecretEnv_v1', 'omOauthRefreshEnv_v1', 'clientId']);
+      const patch = {};
+      if (p.bg && !cur.vkBgDriveSession_v1) { patch.vkBgDriveSession_v1 = p.bg; restored = true; }
+      if (p.dk && !cur.dropkey_google_token_v8) { patch.dropkey_google_token_v8 = p.dk; restored = true; }
+      if (p.wk && !cur.vkBgSyncWrapKey_v1) { patch.vkBgSyncWrapKey_v1 = p.wk; restored = true; }
+      if (p.rs && !cur.omOauthSecretEnv_v1) { patch.omOauthSecretEnv_v1 = p.rs; restored = true; }
+      if (p.rr && !cur.omOauthRefreshEnv_v1) { patch.omOauthRefreshEnv_v1 = p.rr; restored = true; }
+      if (p.mcid && !cur.clientId) patch.clientId = p.mcid;
+      if (Object.keys(patch).length) await localArea.set(patch);
+      return restored;
+    } catch { return false; }
   }
 
   // Telegram Theme Chrome color synchronization
@@ -476,5 +601,7 @@
     },
     openExternal,
     syncChromeColors: syncTelegramChromeColors,
+    syncSessionMirror,
+    hydrateSession,
   };
 })();

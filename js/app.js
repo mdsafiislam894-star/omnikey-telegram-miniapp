@@ -151,17 +151,27 @@ async function hydrateVaultFromLocalStore() {
 
 async function adoptDropKeyGoogleSession() {
   try { await sync.hydratePassphraseFromStorage?.(); } catch {}
-  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  drive.reloadSessionFromStorage?.();
+  let reauthNeeded = false;
+  try {
+    const r = await chrome.storage?.local?.get?.(['omOauthNeedsReauth_v1']);
+    reauthNeeded = Boolean(r?.omOauthNeedsReauth_v1);
+  } catch {}
+  if (reauthNeeded) {
+    drive.clearLocalSessionOnly?.();
+    refreshSyncDot('err');
+    return false;
+  }
   if (drive.getUser()) {
     if (!drive.hasValidToken()) {
       try {
         await drive.signIn(false);
       } catch {
-        if (online) {
-          drive.clearLocalSessionOnly?.();
-          refreshSyncDot('err');
-          return false;
-        }
+        // Keep user profile visible instead of wiping session on refresh inside WebView
+        const r2 = await chrome.storage?.local?.get?.(['omOauthNeedsReauth_v1']).catch(() => ({}));
+        if (r2?.omOauthNeedsReauth_v1) drive.clearLocalSessionOnly?.();
+        refreshSyncDot('err');
+        return false;
       }
     }
     refreshSyncDot();
@@ -182,11 +192,8 @@ async function adoptDropKeyGoogleSession() {
         try {
           await drive.signIn(false);
         } catch {
-          if (online) {
-            drive.clearLocalSessionOnly?.();
-            refreshSyncDot('err');
-            return false;
-          }
+          refreshSyncDot('err');
+          return false;
         }
       }
       refreshSyncDot();
@@ -834,9 +841,12 @@ if (globalThis.chrome?.tabs?.onActivated) {
   chrome.windows?.onFocusChanged?.addListener(soon);
 }
 (async () => {
+  await window.__omnikeyTg?.hydrateSession?.().catch?.(() => false);
+  drive.reloadSessionFromStorage?.();
   await hydrateVaultFromLocalStore();
   await syncMailClientIdWithVault();
   const ok = await adoptDropKeyGoogleSession();
+  refreshSyncDot();
   if (ok) await doSync(false);
 })();
 

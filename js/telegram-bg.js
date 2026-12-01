@@ -4,6 +4,8 @@ import { generateCode, secondsLeft, parseOtpauth } from './otp.js';
 import { decodeMigration } from './migration.js';
 import { loadVault, saveVault, addAccounts, emptyVault, mergeVaults } from './store.js';
 import { buildUnifiedPayload, exportUnifiedBundleEnvelope, decryptUnifiedBundleEnvelope, restoreUnifiedBundle } from './unified-backup.js';
+import { GOOGLE_CLIENT_ID, SCOPES } from './config.js';
+import { refreshWithPermanentToken, launchPkceCodeFlow, loadOAuthClientSecret, resolveActiveClientId } from './drive-core.js';
 import { toast, openModal, esc, copyText } from './ui.js';
 import { ic } from './icons.js';
 
@@ -361,6 +363,24 @@ window.__omnikeyTgBgDispatch = async (msg) => {
     }
     case 'OPEN_SIDE_PANEL': {
       window.__omnikeyOpenTelegramHub();
+      return { ok: false };
+    }
+    case 'OMNIKEY_REFRESH_GOOGLE_TOKEN': {
+      try {
+        const cid = await resolveActiveClientId(GOOGLE_CLIENT_ID);
+        const r = await refreshWithPermanentToken(cid);
+        if (r?.access_token) return { ok: true, token: r.access_token, expiresIn: r.expires_in || 3500 };
+      } catch {}
+      return { ok: false };
+    }
+    case 'OMNIKEY_INTERACTIVE_PKCE_LOGIN': {
+      try {
+        const secret = await loadOAuthClientSecret();
+        if (!secret) return { ok: false };
+        const cid = await resolveActiveClientId(GOOGLE_CLIENT_ID);
+        const r = await launchPkceCodeFlow(cid, secret, SCOPES, '');
+        if (r?.access_token) return { ok: true, token: r.access_token, expiresIn: r.expires_in || 3500 };
+      } catch {}
       return { ok: false };
     }
     default:

@@ -13,10 +13,12 @@ export const getPassphrase = () => localStorage.getItem(PASS_KEY) || '';
 export const setPassphrase = (p) => {
   localStorage.setItem(PASS_KEY, p);
   saveBgPassphrase(p).catch(() => {});
+  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
 };
 export const clearPassphrase = () => {
   localStorage.removeItem(PASS_KEY);
   clearBgPassphrase().catch(() => {});
+  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
 };
 export async function hydratePassphraseFromStorage() {
   if (localStorage.getItem(PASS_KEY)) return localStorage.getItem(PASS_KEY);

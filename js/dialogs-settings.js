@@ -118,7 +118,7 @@ export async function openSync(ctx) {
     <div class="af-card" style="padding:11px;margin:10px 0">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
         <b style="font-size:13px">☁️ Telegram Cloud সিঙ্ক (Google ছাড়াই)</b>
-        <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer">অটো-সিঙ্ক <input type="checkbox" id="tgAutoSyncTog" ${tgAutoOn ? 'checked' : ''}></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;white-space:nowrap;flex-shrink:0;cursor:pointer">অটো-সিঙ্ক <input type="checkbox" id="tgAutoSyncTog" ${tgAutoOn ? 'checked' : ''}></label>
       </div>
       <div class="hint" style="margin-bottom:8px">সবশেষ Telegram Cloud: <b>${tgMeta?.at ? new Date(tgMeta.at).toLocaleString('bn-BD') : 'এখনো নেই'}</b><br>একই এনক্রিপ্টেড ফরম্যাটে সব 2FA, Vault, Safi ও Mail এখানেই ব্যাকআপ থাকবে।</div>
       <div class="field" style="margin-bottom:7px"><input id="tgCloudPassSync" type="password" value="${esc(tgPassPrefill)}" placeholder="সিঙ্ক পাসফ্রেজ (৮+ অক্ষর — Google Sync-এর সাথে মিল রাখতে পারেন)"></div>

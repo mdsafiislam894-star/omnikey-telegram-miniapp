@@ -70,11 +70,15 @@
   const changeListeners = new Set();
   const msgListeners = new Set();
 
+  const hasTgVer = (minVer) => {
+    try { return Boolean(TG && (!TG.isVersionAtLeast || TG.isVersionAtLeast(minVer))); } catch { return false; }
+  };
+
   if (TG) {
     try {
       TG.ready();
       TG.expand();
-      if (TG.enableClosingConfirmation) TG.enableClosingConfirmation();
+      if (TG.enableClosingConfirmation && hasTgVer('6.2')) TG.enableClosingConfirmation();
     } catch (_) {}
   }
 
@@ -200,6 +204,13 @@
     getURL(p = '') {
       return baseUrl + String(p || '').replace(/^\/+/, '');
     },
+    getContexts(_filter, cb) {
+      const res = [];
+      if (typeof cb === 'function') { setTimeout(() => cb(res), 0); return; }
+      return Promise.resolve(res);
+    },
+    onInstalled: { addListener() {}, removeListener() {} },
+    onStartup: { addListener() {}, removeListener() {} },
     onMessage: {
       addListener(fn) { if (typeof fn === 'function') msgListeners.add(fn); },
       removeListener(fn) { msgListeners.delete(fn); },
@@ -239,25 +250,55 @@
         if (typeof cb === 'function') { setTimeout(() => cb(res), 0); return; }
         return Promise.resolve(res);
       },
+      get(_id, cb) {
+        const res = { id: 1, url: location.href, title: document.title, active: true };
+        if (typeof cb === 'function') { setTimeout(() => cb(res), 0); return; }
+        return Promise.resolve(res);
+      },
       create({ url }, cb) {
         if (url) openExternal(url);
         const tab = { id: Date.now(), url: url || '' };
         if (typeof cb === 'function') { setTimeout(() => cb(tab), 0); return; }
         return Promise.resolve(tab);
       },
+      remove(_id, cb) {
+        if (typeof cb === 'function') { setTimeout(() => cb(), 0); return; }
+        return Promise.resolve();
+      },
+      captureVisibleTab(_wid, _opts, cb) {
+        const fn = typeof _opts === 'function' ? _opts : (typeof _wid === 'function' ? _wid : cb);
+        if (typeof fn === 'function') { setTimeout(() => fn(''), 0); return; }
+        return Promise.reject(new Error('Tab screen capture unsupported outside Chrome extension'));
+      },
       sendMessage(_tabId, msg, cb) {
         const res = { ok: false };
         if (typeof cb === 'function') { setTimeout(() => cb(res), 0); return; }
         return Promise.resolve(res);
       },
-      onActivated: { addListener() {} },
+      onActivated: { addListener() {}, removeListener() {} },
       onUpdated: { addListener() {}, removeListener() {} },
+      onRemoved: { addListener() {}, removeListener() {} },
     },
-    windows: { onFocusChanged: { addListener() {} } },
-    action: { setBadgeText() { return Promise.resolve(); }, setBadgeBackgroundColor() { return Promise.resolve(); }, setTitle() { return Promise.resolve(); } },
-    notifications: { create() {} },
-    alarms: { get(_n, cb) { cb?.(null); }, create() {}, clear() { return Promise.resolve(); }, onAlarm: { addListener() {} } },
-    contextMenus: { create() {}, update() {}, removeAll(cb) { cb?.(); }, onClicked: { addListener() {} } },
+    windows: { onFocusChanged: { addListener() {}, removeListener() {} } },
+    action: {
+      setBadgeText() { return Promise.resolve(); },
+      setBadgeBackgroundColor() { return Promise.resolve(); },
+      setBadgeTextColor() { return Promise.resolve(); },
+      setTitle() { return Promise.resolve(); },
+      openPopup() { return Promise.resolve(); },
+    },
+    notifications: { create() {}, clear() { return Promise.resolve(true); }, onClicked: { addListener() {}, removeListener() {} } },
+    alarms: {
+      get(_n, cb) { if (typeof cb === 'function') { setTimeout(() => cb(null), 0); return; } return Promise.resolve(null); },
+      create() {},
+      clear(_n, cb) { if (typeof cb === 'function') { setTimeout(() => cb(true), 0); return; } return Promise.resolve(true); },
+      onAlarm: { addListener() {}, removeListener() {} },
+    },
+    contextMenus: { create() {}, update() {}, removeAll(cb) { cb?.(); }, onClicked: { addListener() {}, removeListener() {} } },
+    permissions: {
+      contains(_p, cb) { if (typeof cb === 'function') { setTimeout(() => cb(false), 0); return; } return Promise.resolve(false); },
+      request(_p, cb) { if (typeof cb === 'function') { setTimeout(() => cb(false), 0); return; } return Promise.resolve(false); },
+    },
     sidePanel: null,
     scripting: null,
     identity: {
@@ -396,21 +437,56 @@
     },
   };
 
-  // Telegram CloudStorage chunked wrapper (4096 chars per key limit, up to 1024 keys)
-  function tgCloudSet(key, valueStr) {
-    return new Promise((resolve, reject) => {
-      if (!TG?.CloudStorage) return reject(new Error('Telegram CloudStorage পাওয়া যায়নি'));
-      TG.CloudStorage.setItem(key, valueStr, (err, ok) => (err ? reject(new Error(err)) : resolve(ok)));
-    });
+  const hasNativeCloud = () => Boolean(TG?.CloudStorage && hasTgVer('6.9'));
+  const hasWorkerCloud = () => Boolean(TG?.initData);
+  const hasAnyCloud = () => hasNativeCloud() || hasWorkerCloud();
+
+  // Telegram CloudStorage + authenticated Cloudflare Worker KV fallback (for v6.0 / web.telegram.org)
+  async function tgCloudSet(key, valueStr) {
+    if (hasNativeCloud()) {
+      return await new Promise((resolve, reject) => {
+        TG.CloudStorage.setItem(key, valueStr, (err, ok) => (err ? reject(new Error(err)) : resolve(ok)));
+      });
+    }
+    if (hasWorkerCloud()) {
+      const r = await fetch(`${BOT_API_URL}/api/tg-kv/set`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: TG.initData, key, value: valueStr }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || `Cloud KV HTTP ${r.status}`);
+      return true;
+    }
+    localStorage.setItem('__om_local_cloud_v1:' + key, valueStr);
+    return true;
   }
-  function tgCloudGet(key) {
-    return new Promise((resolve, reject) => {
-      if (!TG?.CloudStorage) return reject(new Error('Telegram CloudStorage পাওয়া যায়নি'));
-      TG.CloudStorage.getItem(key, (err, val) => (err ? reject(new Error(err)) : resolve(val || '')));
-    });
+
+  async function tgCloudGet(key) {
+    if (hasNativeCloud()) {
+      return await new Promise((resolve, reject) => {
+        TG.CloudStorage.getItem(key, (err, val) => (err ? reject(new Error(err)) : resolve(val || '')));
+      });
+    }
+    if (hasWorkerCloud()) {
+      const r = await fetch(`${BOT_API_URL}/api/tg-kv/get`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData: TG.initData, key }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error || `Cloud KV HTTP ${r.status}`);
+      return String(d.value || '');
+    }
+    return localStorage.getItem('__om_local_cloud_v1:' + key) || '';
   }
 
   async function saveChunkedCloudBackup(jsonStr) {
+    if (!hasNativeCloud() && hasWorkerCloud()) {
+      await tgCloudSet('om_bk_full_v2', jsonStr);
+      await tgCloudSet('om_bk_meta', JSON.stringify({ chunks: -1, at: Date.now(), mode: 'kv' }));
+      return 1;
+    }
     const CHUNK = 3600;
     const total = Math.ceil(jsonStr.length / CHUNK);
     if (total > 120) throw new Error('ব্যাকআপ সাইজ Telegram Cloud সীমা ছাড়িয়েছে');
@@ -425,6 +501,10 @@
     const metaRaw = await tgCloudGet('om_bk_meta');
     if (!metaRaw) return null;
     const meta = JSON.parse(metaRaw);
+    if (meta.mode === 'kv' || meta.chunks === -1) {
+      const full = await tgCloudGet('om_bk_full_v2');
+      return full ? { at: meta.at || 0, raw: full } : null;
+    }
     const parts = [];
     for (let i = 0; i < Number(meta.chunks || 0); i++) {
       parts.push(await tgCloudGet(`om_bk_${i}`));
@@ -434,13 +514,14 @@
 
   async function getCloudBackupMeta() {
     try {
+      if (!hasAnyCloud() && !localStorage.getItem('__om_local_cloud_v1:om_bk_meta')) return null;
       const raw = await tgCloudGet('om_bk_meta');
       return raw ? JSON.parse(raw) : null;
     } catch { return null; }
   }
 
   async function syncSessionMirror() {
-    if (!TG?.CloudStorage) return false;
+    if (!hasAnyCloud()) return false;
     try {
       const st = await localArea.get([
         'vkBgDriveSession_v1',
@@ -473,7 +554,7 @@
   }
 
   async function hydrateSession() {
-    if (!TG?.CloudStorage) return false;
+    if (!hasAnyCloud()) return false;
     try {
       const raw = await tgCloudGet('om_tg_sess_v1');
       if (!raw) return false;
@@ -510,7 +591,7 @@
     forest: { dark: '#08120d', light: '#f3faf5' },
   };
   function syncTelegramChromeColors() {
-    if (!TG) return;
+    if (!TG || !hasTgVer('6.1')) return;
     try {
       const mode = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
       const pal = document.documentElement.getAttribute('data-palette') || 'claude';
@@ -534,7 +615,7 @@
     user: TG?.initDataUnsafe?.user || null,
     haptic(kind = 'light') {
       try {
-        if (!TG?.HapticFeedback) return;
+        if (!TG?.HapticFeedback || !hasTgVer('6.1')) return;
         if (kind === 'success' || kind === 'error' || kind === 'warning') TG.HapticFeedback.notificationOccurred(kind);
         else TG.HapticFeedback.impactOccurred(kind);
       } catch (_) {}

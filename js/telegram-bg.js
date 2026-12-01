@@ -48,7 +48,7 @@ document.addEventListener('click', (e) => {
 }, { passive: true });
 
 // Telegram Native BackButton Manager for Modals
-if (tg()?.webApp?.BackButton) {
+if (tg()?.webApp?.BackButton && (!tg()?.webApp?.isVersionAtLeast || tg().webApp.isVersionAtLeast('6.1'))) {
   const bb = tg().webApp.BackButton;
   const syncBackButton = () => {
     const hasOverlay = Boolean(document.querySelector('#modalRoot .overlay'));

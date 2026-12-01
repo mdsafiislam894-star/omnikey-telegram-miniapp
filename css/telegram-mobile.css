@@ -93,7 +93,7 @@ body {
 }
 
 /* ---------- Flexible Content Viewport ---------- */
-.view {
+.view:not(.hidden) {
   flex: 1 1 0% !important;
   min-height: 0 !important;
   height: auto !important;
@@ -103,6 +103,10 @@ body {
   flex-direction: column !important;
   overflow: hidden !important;
   position: relative !important;
+}
+
+.hidden {
+  display: none !important;
 }
 
 #mailView, #autofillView {
@@ -162,6 +166,11 @@ body {
   scrollbar-width: none !important;
 }
 .chips::-webkit-scrollbar { display: none; }
+
+.empty {
+  margin: auto !important;
+  padding: 24px 24px 76px !important;
+}
 
 /* ---------- Cards & List ---------- */
 .list {
@@ -265,8 +274,9 @@ body {
 }
 
 .toast {
-  max-width: min(90vw, 410px) !important;
-  border-radius: 16px !important;
+  bottom: calc(82px + env(safe-area-inset-bottom)) !important;
+  max-width: min(88vw, 390px) !important;
+  border-radius: 14px !important;
   z-index: 120 !important;
 }
 

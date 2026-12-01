@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DropKey Pro — Full Vault</title>
+  <script src="../js/telegram-web-shim.js"></script>
+  <script src="theme-boot.js"></script>
+  <link rel="stylesheet" href="../css/themes.css">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    body { min-height: 100vh; }
+    .dash-wrap {
+      position: relative; z-index: 1;
+      max-width: 1180px; margin: 0 auto; padding: 24px;
+      display: grid; grid-template-columns: 264px 1fr; gap: 22px; min-height: 100vh;
+    }
+    @media (max-width: 820px) { .dash-wrap { grid-template-columns: 1fr; padding: 14px; } .sidebar { position: static !important; } }
+    .sidebar { padding: 20px 15px; display: flex; flex-direction: column; gap: 12px; height: fit-content; position: sticky; top: 24px; border-radius: 28px; }
+    .brand-top { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 14px; border-bottom: 1px solid var(--border-soft); }
+    .brand-title { font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.3px; }
+    .side-nav { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+    .side-btn {
+      position: relative; border: none; border-radius: 16px; padding: 12px 15px;
+      background: transparent; color: var(--muted);
+      font-size: 13.5px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 11px; text-align: left; transition: all 0.22s var(--ease);
+    }
+    .side-btn:hover { background: var(--accent-soft); color: var(--accent); transform: translateX(3px); }
+    .side-btn.active { background: var(--grad-drop); color: #fff; box-shadow: 0 10px 22px var(--accent-glow), inset 0 1.5px 0 rgba(255,255,255,0.5), inset 0 -3px 6px rgba(20,20,140,0.22); transform: none; }
+    .side-btn svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 2; }
+    .acc-card { margin-top: 6px; padding: 14px; border-radius: 20px; background: var(--surface-subtle); border: 1px solid var(--border-soft); box-shadow: var(--glass-hi); }
+    .main-pane { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .main-pane > section { animation: tabIn 0.35s var(--ease); }
+    @keyframes tabIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .top-bar { padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-radius: 24px; }
+    .top-bar h2 { letter-spacing: -0.3px; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+    .grid-cards > .drop-card { padding: 16px; }
+    .drop-zone {
+      padding: 20px; border-radius: 22px; text-align: center;
+      border: 2px dashed var(--border-strong);
+      background: linear-gradient(135deg, var(--accent-soft), rgba(109,94,240,0.08));
+      cursor: pointer; transition: all 0.22s var(--ease);
+    }
+    .drop-zone:hover, .drop-zone.drag { transform: translateY(-2px) scale(1.005); box-shadow: 0 14px 30px var(--accent-soft); border-color: var(--accent); }
+    .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    @media (max-width: 700px) { .stat-row { grid-template-columns: 1fr 1fr; } }
+    .stat-tile {
+      position: relative; overflow: hidden; padding: 18px; border-radius: 22px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card);
+      backdrop-filter: blur(18px); transition: transform 0.22s var(--ease), box-shadow 0.22s ease;
+    }
+    .stat-tile::after { content: ""; position: absolute; right: -22px; top: -22px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle, var(--accent-soft), transparent 70%); }
+    .stat-tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
+    .stat-tile .n { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; }
+    .stat-tile .l { font-size: 12px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+    #v-search { padding: 12px 16px; border-radius: 16px; }
+    #v-login .drop-card { border-radius: 30px; animation: sheetPop 0.5s var(--ease); }
+    #v-login h1 { background: var(--grad-drop); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: -0.5px; }
+  </style>
+  <link rel="stylesheet" href="theme-map.css">
+</head>
+<body>
+  <div class="liquid-bg"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
+
+  <div id="v-login" style="position:relative;z-index:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;" hidden>
+    <div class="drop-card" style="width:400px;max-width:100%;padding:28px 22px;text-align:center;">
+      <div class="drop-emblem"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+      <h1 style="margin:14px 0 6px;font-size:23px;">DropKey Pro Vault</h1>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;line-height:1.5;">একবার Google দিয়ে লগইন করলে সব সময় আনলক থাকবে।</p>
+      <button id="v-btn-google" class="btn" style="width:100%;margin-bottom:9px;">Google দিয়ে লগইন করুন</button>
+      <button id="v-btn-local" class="btn btn-glass" style="width:100%;">দ্রুত অফলাইন ভল্ট শুরু করুন</button>
+      <div id="v-oauth-err" style="margin-top:11px;font-size:11.5px;color:#d97706;word-break:break-all;" hidden></div>
+    </div>
+  </div>
+
+  <div id="v-mp-unlock" style="position:relative;z-index:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;" hidden>
+    <div class="drop-card" style="width:400px;max-width:100%;padding:28px 22px;text-align:center;">
+      <div class="drop-emblem"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+      <h1 style="margin:14px 0 6px;font-size:23px;">ভল্ট লক করা আছে</h1>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.5;">মাস্টার পাসওয়ার্ড দিয়ে সম্পূর্ণ ভল্ট আনলক করুন।</p>
+      <input id="v-mp-input" class="input" type="password" placeholder="মাস্টার পাসওয়ার্ড লিখুন" autocomplete="off" style="margin-bottom:10px;">
+      <button id="v-mp-btn" class="btn" style="width:100%;">🔓 আনলক করুন</button>
+      <div id="v-mp-err" style="color:#dc2626;font-size:12px;font-weight:700;margin-top:8px;min-height:16px;"></div>
+    </div>
+  </div>
+
+  <div id="v-app" class="dash-wrap" hidden>
+    <aside class="drop-card sidebar">
+      <div class="brand-top">
+        <div style="display:flex;align-items:center;gap:9px;">
+          <div class="drop-emblem sm"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+          <div>
+            <div class="brand-title">DropKey Pro</div>
+            <div style="font-size:10.5px;color:var(--accent);font-weight:700;">Aqua Glass • Premium</div>
+          </div>
+        </div>
+        <button id="v-theme-btn" class="btn-icon ghost" title="লাইট / ডার্ক মোড">🌙</button>
+      </div>
+
+      <nav class="side-nav">
+        <button class="side-btn active" data-sec="vault">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="3"/></svg>
+          <span>Vault</span>
+        </button>
+        <button class="side-btn" data-sec="passkey">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/></svg>
+          <span>Passkey</span>
+        </button>
+        <button class="side-btn" data-sec="health">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Health</span>
+        </button>
+      </nav>
+
+      <div class="acc-card">
+        <div id="v-acc-name" style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
+        <div id="v-acc-email" style="font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:10px;">—</div>
+        <button id="v-lock-btn" class="btn btn-sm btn-glass" style="width:100%;margin-bottom:6px;" hidden>🔒 ভল্ট লক করুন</button>
+        <button id="v-sync-btn" class="btn btn-sm btn-aqua" style="width:100%;margin-bottom:6px;">☁️ Google সিঙ্ক</button>
+        <button id="v-signout-btn" class="btn btn-sm btn-glass" style="width:100%;">সাইন আউট</button>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <section id="sec-vault">
+        <div class="drop-card top-bar" style="margin-bottom:13px;">
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px;">
+            <input id="v-search" class="input" placeholder="🔍 সাইট, ইমেইল বা ক্যাটাগরি খুঁজুন...">
+            <select id="v-type" class="input" style="width:136px;">
+              <option value="all">সব আইটেম</option>
+              <option value="login">পাসওয়ার্ড</option>
+              <option value="passkey">পাসকি</option>
+              <option value="favorite">ফেভারিট</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button id="v-add-btn" class="btn btn-sm">+ Add Login</button>
+            <button id="v-imp-btn" class="btn btn-sm btn-mint">📥 Google CSV ইমপোর্ট</button>
+            <button id="v-exp-csv" class="btn btn-sm btn-glass">📤 CSV</button>
+            <button id="v-exp-bw" class="btn btn-sm btn-glass">📋 Bitwarden JSON</button>
+            <button id="v-exp-enc" class="btn btn-sm btn-glass">🔐 Mobile Backup</button>
+          </div>
+        </div>
+
+        <div id="v-dropzone" class="drop-zone" style="margin-bottom:13px;">
+          <strong style="color:var(--accent);">📥 Google Password Manager CSV / Bitwarden JSON এখানে ড্রপ করুন</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">অথবা ক্লিক করে ফাইল দিন — সব অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে ক্যাটাগরি অনুযায়ী সেভ হয়ে যাবে।</div>
+          <input type="file" id="v-file-input" accept=".csv,.json" hidden>
+        </div>
+
+        <div id="v-vault-container"></div>
+      </section>
+
+      <section id="sec-passkey" hidden>
+        <div class="drop-card top-bar" style="margin-bottom:13px;">
+          <div>
+            <h2 style="font-size:18px;">🗝️ Passkey Vault (FIDO2 / WebAuthn)</h2>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">যেকোনো সাইটে Passkey তৈরি বা লগইন করলে DropKey Pro নিজে থেকেই Windows/ফোনের মতো সাজেস্ট করবে।</div>
+          </div>
+          <span class="badge-passkey" style="padding:5px 11px;font-size:12px;">ES256 • Mobile Sync Ready</span>
+        </div>
+        <div id="v-pk-grid" class="grid-cards"></div>
+      </section>
+
+      <section id="sec-health" hidden>
+        <div class="drop-card top-bar" style="margin-bottom:13px;">
+          <div>
+            <h2 style="font-size:18px;">🛡️ Security Intelligence & Breach Monitor</h2>
+            <div id="v-health-sub" style="font-size:12px;color:var(--muted);margin-top:2px;">কোন পাসওয়ার্ড লিক হয়েছে, কোথায় একই পাসওয়ার্ড ব্যবহৃত ও কোন অ্যাকাউন্ট ঝুঁকিতে আছে তা দেখুন।</div>
+          </div>
+          <button id="v-scan-btn" class="btn">🔍 ফুল ব্রিচ স্ক্যান করুন (HIBP)</button>
+        </div>
+
+        <div class="stat-row" style="margin-bottom:13px;">
+          <div class="stat-tile"><div id="vh-score" class="n" style="color:#10b981">100</div><div class="l">হেলথ স্কোর</div></div>
+          <div class="stat-tile"><div id="vh-leaked" class="n" style="color:#ef4444">0</div><div class="l">🚨 লিক হয়েছে</div></div>
+          <div class="stat-tile"><div id="vh-reused" class="n" style="color:#8b5cf6">0</div><div class="l">🔁 একাধিক সাইটে ব্যবহৃত</div></div>
+          <div class="stat-tile"><div id="vh-weak" class="n" style="color:#f59e0b">0</div><div class="l">⚠️ দুর্বল / ঝুঁকিপূর্ণ</div></div>
+        </div>
+
+        <div id="v-health-grid" class="grid-cards"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="v-edit-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" style="max-width:440px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <strong id="vm-title" style="font-size:16px;">লগইন</strong>
+        <button class="btn-icon ghost" id="vm-close">✕</button>
+      </div>
+      <input type="hidden" id="vm-id">
+      <div style="margin-bottom:10px;"><label class="field-label">সাইট / অ্যাপের নাম</label><input id="vm-name" class="input"></div>
+      <div style="margin-bottom:10px;"><label class="field-label">ওয়েবসাইট URL</label><input id="vm-url" class="input" placeholder="https://example.com"></div>
+      <div style="margin-bottom:10px;"><label class="field-label">ইমেইল / ইউজারনেম</label><input id="vm-user" class="input"></div>
+      <div style="margin-bottom:10px;">
+        <label class="field-label">পাসওয়ার্ড</label>
+        <div style="display:flex;gap:6px;">
+          <input id="vm-pass" class="input" type="password">
+          <button class="btn-icon" id="vm-eye">👁</button>
+          <button class="btn-icon" id="vm-gen" style="background:var(--grad-aqua);color:#fff;border:none;">✨</button>
+        </div>
+      </div>
+      <div style="margin-bottom:10px;"><label class="field-label">2FA / TOTP Secret (ঐচ্ছিক)</label><input id="vm-totp" class="input"></div>
+      <div style="margin-bottom:10px;"><label class="field-label">নোট (ঐচ্ছিক)</label><textarea id="vm-note" class="input" rows="2" placeholder="অতিরিক্ত তথ্য..."></textarea></div>
+      <div style="margin-bottom:12px;"><label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="vm-fav"> ⭐ ফেভারিট</label></div>
+      <div style="display:flex;gap:8px;">
+        <button id="vm-save" class="btn" style="flex:1;">সেভ করুন</button>
+        <button id="vm-cancel" class="btn btn-glass">বাতিল</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL: MASKED PASSWORD INPUT (for Master Password / Encrypted Backup / Old PIN) -->
+  <div id="pw-prompt-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" style="max-width:360px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <strong id="pwp-title" style="font-size:15px;">পাসওয়ার্ড দিন</strong>
+        <button class="btn-icon ghost" id="pwp-close">✕</button>
+      </div>
+      <div id="pwp-sub" style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.45;"></div>
+      <input id="pwp-input" class="input" type="password" autocomplete="off" style="margin-bottom:8px;">
+      <input id="pwp-confirm" class="input" type="password" placeholder="পুনরায় লিখুন" autocomplete="off" style="margin-bottom:8px;" hidden>
+      <div id="pwp-err" style="font-size:11.5px;color:#dc2626;font-weight:700;min-height:16px;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="pwp-ok" class="btn" style="flex:1;">নিশ্চিত করুন</button>
+        <button id="pwp-cancel" class="btn btn-glass">বাতিল</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="psl.js"></script>
+  <script src="directories.js"></script>
+  <script src="crypto.js"></script>
+  <script src="auth.js"></script>
+  <script src="health.js"></script>
+  <script src="importer.js"></script>
+  <script src="vault.js"></script>
+  <script src="v10-ui.js"></script>
+</body>
+</html>

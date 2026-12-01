@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DropKey Pro</title>
+  <script src="../js/telegram-web-shim.js"></script>
+  <script src="theme-boot.js"></script>
+  <link rel="stylesheet" href="../css/themes.css">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    html, body { width: 100%; height: 100%; overflow: hidden; }
+    .app-shell { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; }
+
+    /* SIGN-IN VIEW */
+    .login-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 22px 18px; text-align: center; }
+    .login-card { width: 100%; padding: 30px 20px 22px; border-radius: 28px; animation: sheetPop 0.5s var(--ease); }
+    .login-card .drop-emblem { margin: 6px 0 4px; }
+    .login-card h1 { font-size: 24px; font-weight: 800; margin: 16px 0 6px; letter-spacing: -0.4px;
+      background: var(--grad-drop); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .login-card p { font-size: 12.5px; color: var(--muted); line-height: 1.6; margin-bottom: 18px; }
+    .google-btn {
+      width: 100%; padding: 12px 16px; border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.9); background: linear-gradient(180deg, #ffffff, #f1f6ff); color: #0b1b3a;
+      font-size: 13.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px;
+      cursor: pointer; box-shadow: 0 6px 18px rgba(30,80,160,0.14), inset 0 1.5px 0 #fff;
+      transition: transform 0.18s var(--ease), box-shadow 0.18s ease;
+    }
+    .google-btn:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(10,132,230,0.25), inset 0 1.5px 0 #fff; }
+    .google-btn:active { transform: scale(0.98); }
+    .oauth-help {
+      margin-top: 14px; padding: 11px 12px; border-radius: 15px;
+      background: rgba(255, 179, 64, 0.14); border: 1px solid rgba(230, 140, 20, 0.4);
+      font-size: 11px; color: var(--text); text-align: left; line-height: 1.5;
+    }
+    .uri-box {
+      margin-top: 6px; padding: 7px 9px; border-radius: 10px;
+      background: var(--surface-subtle); border: 1px dashed var(--border-strong); font-family: ui-monospace, monospace;
+      font-size: 10.5px; color: var(--accent); word-break: break-all; cursor: pointer;
+    }
+
+    /* TOP HEADER */
+    .top-header {
+      position: relative; z-index: 5;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 15px 11px;
+      background: var(--header-bg);
+      border-bottom: 1px solid var(--border-soft);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08); flex-shrink: 0;
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .header-title { font-size: 19px; font-weight: 800; letter-spacing: -0.4px; color: var(--text); }
+    .header-right { display: flex; align-items: center; gap: 5px; }
+    .avatar-btn {
+      position: relative; width: 34px; height: 34px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.95); background: var(--grad-drop);
+      color: #fff; font-size: 11.5px; font-weight: 800; cursor: pointer;
+      box-shadow: 0 6px 14px var(--accent-glow), 0 0 0 2px var(--accent-soft);
+      display: inline-flex; align-items: center; justify-content: center; overflow: hidden; padding: 0;
+      transition: transform 0.18s var(--ease);
+    }
+    .avatar-btn:hover { transform: scale(1.08); }
+    .avatar-btn img { width: 100%; height: 100%; object-fit: cover; }
+
+    /* SCROLLABLE MAIN */
+    .main-scroll { flex: 1; overflow-y: auto; padding: 13px 14px 58px; position: relative; scroll-behavior: smooth; }
+    .tab-sec { animation: tabIn 0.32s var(--ease); }
+    @keyframes tabIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+    /* SEARCH + FILTER ROW */
+    .search-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .search-box { position: relative; flex: 1; }
+    .search-box svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--accent); pointer-events: none; }
+    .search-input {
+      width: 100%; padding: 11px 14px 11px 37px; border-radius: 16px;
+      border: 1.5px solid var(--border-soft); background: var(--input-bg);
+      box-shadow: inset 0 2px 5px rgba(30,60,130,0.06), 0 4px 12px rgba(30,80,160,0.05);
+      color: var(--text); font-size: 13px; outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 22px var(--accent-soft); }
+    .search-input::placeholder { color: var(--dim); }
+    #btn-quick-settings { width: 40px; height: 40px; border-radius: 14px; }
+
+    .type-row { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; flex-wrap: wrap; }
+    .type-select {
+      appearance: none; padding: 6px 28px 6px 12px; border-radius: 12px;
+      border: 1px solid var(--border-soft); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%2364748b'%3E%3Cpath d='M7 10l5 5 5-5z'/%3E%3C/svg%3E") no-repeat right 8px center;
+      box-shadow: var(--glass-hi);
+      color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; outline: none;
+    }
+    .type-select option { color: #0b1b3a; background: #fff; }
+    .view-chip {
+      padding: 6px 12px; border-radius: 12px; border: 1px solid var(--border-soft);
+      background: var(--surface); color: var(--muted); font-size: 11.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.16s var(--ease); box-shadow: var(--glass-hi);
+    }
+    .view-chip:hover { transform: translateY(-1px); }
+    .view-chip.active { background: var(--grad-drop); border-color: transparent; color: #fff; box-shadow: 0 6px 14px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.45); }
+    .sync-dot { margin-left: auto; font-size: 11px; font-weight: 800; color: #0a9d7a; display: inline-flex; align-items: center; gap: 4px; }
+    [data-theme="dark"] .sync-dot { color: #6ff2d0; }
+
+    /* FLOATING + FAB — theme-synced drop */
+    .fab-add {
+      position: fixed; right: 16px; bottom: 52px; z-index: 50;
+      width: 46px; height: 46px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.65);
+      background: var(--grad-drop);
+      color: #fff; font-size: 24px; font-weight: 300; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 24px var(--accent-glow), inset 0 2px 4px rgba(255,255,255,0.45);
+      cursor: pointer; transition: transform 0.18s var(--ease), box-shadow 0.18s ease; text-shadow: 0 1px 2px rgba(10,30,120,0.35);
+    }
+    .fab-add:hover { transform: scale(1.08) translateY(-2px); box-shadow: 0 14px 30px var(--accent-glow); }
+    .fab-add:active { transform: scale(0.94); }
+
+    /* HEALTH VIEW */
+    .score-hero { display: flex; align-items: center; gap: 15px; padding: 16px; margin-bottom: 11px; overflow: hidden; }
+    .score-ring {
+      position: relative; width: 68px; height: 68px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 800; color: #fff; flex-shrink: 0; text-shadow: 0 2px 4px rgba(10,30,100,0.3);
+      border: 2px solid rgba(255,255,255,0.9);
+      box-shadow: 0 10px 22px rgba(15,60,120,0.25), 0 0 0 5px var(--accent-soft), inset 0 -5px 9px rgba(0,30,90,0.25), inset 0 3px 6px rgba(255,255,255,0.5);
+    }
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 11px; }
+    .stat-box {
+      position: relative; padding: 12px 13px; border-radius: 18px;
+      background: var(--surface); border: 1.5px solid var(--border);
+      cursor: pointer; transition: transform 0.16s var(--ease), border-color 0.16s; box-shadow: var(--shadow-card);
+    }
+    .stat-box:hover { transform: translateY(-2px); box-shadow: var(--shadow-hover); border-color: var(--border-strong); }
+    .stat-box.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-hover); }
+    .stat-num { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .stat-lbl { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+
+    .risk-card {
+      position: relative; padding: 13px 14px; border-radius: 18px; margin-bottom: 9px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card);
+    }
+    .risk-reasons { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--border-soft); display: flex; flex-direction: column; gap: 4px; }
+    .risk-line { font-size: 11.5px; color: var(--muted); display: flex; align-items: flex-start; gap: 5px; line-height: 1.4; }
+    .risk-line.crit { color: #d02a62; font-weight: 700; }
+    [data-theme="dark"] .risk-line.crit { color: #ff9ec2; }
+
+    /* BOTTOM NAV — slim minimal floating dock */
+    .bottom-nav {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      width: calc(100% - 40px); max-width: 324px;
+      margin: 3px auto 5px; padding: 3px;
+      background: var(--nav-bg);
+      border: 1px solid var(--border); border-radius: 18px; flex-shrink: 0;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12), var(--glass-hi);
+      position: relative; z-index: 5;
+    }
+    .nav-btn {
+      position: relative; border: none; background: transparent; color: var(--muted);
+      height: 31px; padding: 0 6px; border-radius: 14px; cursor: pointer;
+      display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 5px;
+      font-size: 11px; font-weight: 700; white-space: nowrap; transition: all 0.22s var(--ease);
+    }
+    .nav-btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2.1; flex-shrink: 0; transition: transform 0.25s var(--ease); }
+    .nav-btn:hover { color: var(--accent); }
+    .nav-btn.active {
+      color: #fff; background: var(--grad-drop);
+      box-shadow: 0 5px 14px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.5), inset 0 -2px 5px rgba(20,20,140,0.22);
+    }
+    .nav-btn.active svg { transform: scale(1.06); }
+
+    .empty-box { text-align: center; padding: 30px 14px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+    .empty-box > div:first-child { display: inline-block; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; gap: 10px; }
+    .toggle-row:last-child { border-bottom: none; }
+    .pw-row { display: flex; gap: 6px; }
+    .pw-row .btn-icon { width: 42px; height: 42px; border-radius: 14px; }
+    #health-filter-bar, #dup-clean-bar { animation: cardIn 0.3s var(--ease); }
+  </style>
+  <link rel="stylesheet" href="theme-map.css">
+</head>
+<body>
+  <div class="liquid-bg">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- FIRST-TIME GOOGLE SIGN-IN SCREEN -->
+    <div id="login-view" class="login-screen" hidden>
+      <div class="drop-card login-card">
+        <div class="drop-emblem">
+          <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+        </div>
+        <h1>DropKey Pro</h1>
+        <p>একবার Google দিয়ে লগইন করলেই সব সময় আনলক থাকবে — স্মার্ট অটো-লগইন, ফোনের মতো পাসকি ও অ্যাডভান্সড হেলথ।</p>
+
+        <button id="btn-google-login" class="google-btn">
+          <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          <span>Google দিয়ে লগইন করুন</span>
+        </button>
+
+        <button id="btn-local-start" class="btn btn-glass" style="width:100%;margin-top:9px;">
+          দ্রুত শুরু করুন (অফলাইন ভল্ট)
+        </button>
+
+        <div id="oauth-help" class="oauth-help" hidden>
+          <div id="oauth-err-text" style="font-weight:700;"></div>
+          <div style="margin-top:3px;color:var(--muted);">Google Cloud Console → Authorized redirect URIs-এ এটি দিন (কপি করতে ক্লিক করুন):</div>
+          <div id="oauth-uri-box" class="uri-box"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MASTER PASSWORD UNLOCK SCREEN (when Master Password Lock is enabled) -->
+    <div id="mp-unlock-view" class="login-screen" hidden>
+      <div class="drop-card login-card">
+        <div class="drop-emblem"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+        <h1>ভল্ট লক করা আছে</h1>
+        <p>আপনার মাস্টার পাসওয়ার্ড দিয়ে ভল্ট আনলক করুন।</p>
+        <input id="mp-unlock-input" class="input" type="password" placeholder="মাস্টার পাসওয়ার্ড লিখুন" autocomplete="off" style="margin-bottom:10px;">
+        <button id="btn-mp-unlock" class="btn" style="width:100%;">🔓 আনলক করুন</button>
+        <div id="mp-unlock-err" style="color:#dc2626;font-size:12px;font-weight:700;margin-top:8px;min-height:16px;"></div>
+      </div>
+    </div>
+
+    <!-- MAIN APP VIEW -->
+    <div id="main-view" style="display:flex;flex-direction:column;height:100%;" hidden>
+      <!-- TOP HEADER -->
+      <header class="top-header">
+        <div class="header-left">
+          <div class="drop-emblem sm"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+          <div id="header-title" class="header-title">Vault</div>
+        </div>
+        <div class="header-right">
+          <button id="btn-lock-vault" class="btn-icon ghost" title="ভল্ট লক করুন" hidden>🔒</button>
+          <button id="btn-theme" class="btn-icon ghost" title="লাইট / ডার্ক মোড বদলান">🌙</button>
+          <button id="btn-popout" class="btn-icon ghost" title="সম্পূর্ণ ভল্ট খুলুন">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </button>
+          <button id="btn-avatar" class="avatar-btn" title="অ্যাকাউন্ট, ডিফল্ট সেটিংস ও ইমপোর্ট">DK</button>
+        </div>
+      </header>
+
+      <!-- SCROLLABLE BODY -->
+      <main class="main-scroll">
+        <!-- TAB 1: VAULT -->
+        <section id="tab-vault" class="tab-sec">
+          <div class="search-row">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="vault-search" class="search-input" type="text" placeholder="Search vault...">
+            </div>
+            <button id="btn-quick-settings" class="btn-icon" title="ইমপোর্ট ও সেটিংস">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            </button>
+          </div>
+
+          <div class="type-row">
+            <select id="type-filter" class="type-select">
+              <option value="all">≡ Type: All</option>
+              <option value="site">🌐 This Site</option>
+              <option value="login">🔐 Logins</option>
+              <option value="passkey">🗝️ Passkeys</option>
+              <option value="favorite">⭐ Favorites</option>
+            </select>
+            <button id="btn-group-toggle" class="view-chip active" title="ক্যাটাগরি অনুযায়ী সাজান">📂 ক্যাটাগরি</button>
+            <span id="sync-status-chip" class="sync-dot">● Unlocked</span>
+          </div>
+
+          <!-- Current Site Suggestions -->
+          <div id="current-site-block" hidden>
+            <div class="sec-label">
+              <span id="current-site-label">Current Site</span>
+              <span class="pill cyan">⚡ Auto-Fill Ready</span>
+            </div>
+            <div id="current-site-list"></div>
+          </div>
+
+          <div id="vault-list"></div>
+        </section>
+
+        <!-- TAB 2: PASSKEY -->
+        <section id="tab-passkey" class="tab-sec" hidden>
+          <div class="drop-card" style="padding:12px 14px;margin-bottom:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+              <strong style="font-size:13.5px;color:var(--accent);">🗝️ System Passkey Engine Active</strong>
+              <span class="badge-passkey">FIDO2 / ES256</span>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
+              যেকোনো সাইটে Passkey তৈরি বা লগইন করার সময় Windows/ফোনের মতোই DropKey Pro সাজেস্ট করবে।
+            </div>
+          </div>
+          <div class="search-row" style="margin-bottom:9px;">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input id="pk-search" class="search-input" type="text" placeholder="Search passkeys...">
+            </div>
+          </div>
+          <div id="passkey-list"></div>
+        </section>
+
+        <!-- TAB 3: HEALTH (Ultra-Powerful Breach & Risk Intelligence) -->
+        <section id="tab-health" class="tab-sec" hidden>
+          <div class="drop-card score-hero">
+            <div id="health-score-ring" class="score-ring" style="background:var(--grad-mint)">100</div>
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:14.5px;font-weight:800;">Security Intelligence</div>
+              <div id="health-sub" style="font-size:12px;color:var(--muted);margin-top:2px;">সব পাসওয়ার্ড সুরক্ষিত</div>
+              <div id="scan-progress-wrap" style="margin-top:6px;" hidden>
+                <div class="strength-track"><div id="scan-progress-bar" class="strength-fill" style="width:0%;background:var(--grad-drop)"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat-box" data-hfilter="leaked"><div id="st-leaked" class="stat-num" style="color:#ef4444">0</div><div class="stat-lbl">🚨 লিক হয়েছে (Breached)</div></div>
+            <div class="stat-box" data-hfilter="reused"><div id="st-reused" class="stat-num" style="color:#8b5cf6">0</div><div class="stat-lbl">🔁 একাধিক সাইটে ব্যবহৃত</div></div>
+            <div class="stat-box" data-hfilter="weak"><div id="st-weak" class="stat-num" style="color:#f59e0b">0</div><div class="stat-lbl">⚠️ দুর্বল / ঝুঁকিপূর্ণ</div></div>
+            <div class="stat-box" data-hfilter="no2fa"><div id="st-no2fa" class="stat-num" style="color:#0284c7">0</div><div class="stat-lbl">🛡️ 2FA / Passkey নেই</div></div>
+          </div>
+
+          <button id="btn-scan-leaks" class="btn" style="width:100%;margin-bottom:10px;">
+            🔍 ফুল ব্রিচ ও লিক স্ক্যান করুন (HIBP)
+          </button>
+
+          <div id="health-filter-bar" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;" hidden>
+            <span id="health-filter-lbl" style="font-size:11.5px;font-weight:700;color:var(--accent);">সব সমস্যা</span>
+            <button id="health-filter-reset" class="view-chip" style="padding:2px 8px;font-size:11px;">সব দেখুন</button>
+          </div>
+
+          <div id="dup-clean-bar" class="drop-card" style="padding:10px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;" hidden>
+            <div style="font-size:12px;font-weight:700;" id="dup-clean-txt">0টি ডুপ্লিকেট অ্যাকাউন্ট পাওয়া গেছে</div>
+            <button id="btn-clean-dups" class="btn btn-sm btn-mint">ক্লিন করুন</button>
+          </div>
+          <div id="health-issues-list"></div>
+        </section>
+      </main>
+
+      <!-- FLOATING + ADD BUTTON (Bitwarden Style) -->
+      <button id="btn-add" class="fab-add" title="নতুন লগইন যোগ করুন">+</button>
+
+      <!-- BOTTOM NAVIGATION BAR (STRICTLY 3 TABS: Vault, Passkey, Health) -->
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="vault">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="12" cy="12" r="3"/><path d="M12 7v2M12 15v2M7 12h2M15 12h2"/></svg>
+          <span>Vault</span>
+        </button>
+        <button class="nav-btn" data-tab="passkey">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15 19 4"/><path d="m18 5 2 2"/><path d="m15 8 2 2"/></svg>
+          <span>Passkey</span>
+        </button>
+        <button class="nav-btn" data-tab="health">
+          <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span>Health</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT LOGIN -->
+  <div id="edit-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <strong id="edit-modal-title" style="font-size:16px;">নতুন লগইন যোগ করুন</strong>
+        <button class="btn-icon ghost" id="close-edit-modal">✕</button>
+      </div>
+      <input type="hidden" id="ed-id">
+      <div style="margin-bottom:9px;"><label class="field-label">সাইট / অ্যাপের নাম</label><input id="ed-name" class="input" placeholder="যেমন: accounts.google.com"></div>
+      <div style="margin-bottom:9px;"><label class="field-label">ওয়েবসাইট URL</label><input id="ed-url" class="input" placeholder="https://example.com"></div>
+      <div style="margin-bottom:9px;"><label class="field-label">ইমেইল / ইউজারনেম</label><input id="ed-user" class="input" placeholder="user@gmail.com"></div>
+      <div style="margin-bottom:9px;">
+        <label class="field-label">পাসওয়ার্ড</label>
+        <div class="pw-row">
+          <input id="ed-pass" class="input" type="password" placeholder="পাসওয়ার্ড লিখুন">
+          <button class="btn-icon" id="ed-toggle-pw" title="দেখুন">👁</button>
+          <button class="btn-icon" id="ed-gen-pw" title="শক্তিশালী পাসওয়ার্ড জেনারেট" style="background:var(--grad-aqua);color:#fff;border:none;">✨</button>
+        </div>
+        <div class="strength-track" style="margin-top:6px;"><div id="ed-strength-bar" class="strength-fill" style="width:0%"></div></div>
+      </div>
+      <div style="margin-bottom:9px;"><label class="field-label">2FA / TOTP Secret (ঐচ্ছিক)</label><input id="ed-totp" class="input" placeholder="Base32 Key অথবা otpauth:// URI"></div>
+            <div style="margin-bottom:9px;"><label class="field-label">নোট (ঐচ্ছিক)</label><textarea id="ed-note" class="input" rows="2" placeholder="অতিরিক্ত তথ্য বা নোট..."></textarea></div>
+      <div style="margin-bottom:13px;font-size:12.5px;">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="ed-fav"> ⭐ ফেভারিট</label>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button id="ed-save-btn" class="btn" style="flex:1">সেভ করুন</button>
+        <button id="ed-cancel-btn" class="btn btn-glass">বাতিল</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ACCOUNT, DEFAULT PASSWORD MANAGER, SYNC & IMPORT -->
+  <div id="account-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" style="padding:16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <strong style="font-size:15.5px;">অ্যাকাউন্ট ও সেটিংস</strong>
+        <button class="btn-icon ghost" id="close-acc-modal">✕</button>
+      </div>
+
+      <!-- Profile + Real-Time Sync Card -->
+      <div class="drop-card" style="padding:12px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div id="acc-avatar-lg" class="avatar-btn" style="width:42px;height:42px;font-size:15px;flex-shrink:0;">DK</div>
+          <div style="min-width:0;flex:1;">
+            <div id="acc-name" style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DropKey User</div>
+            <div id="acc-email" style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
+          </div>
+          <button id="btn-sync-now" class="btn btn-sm btn-aqua" style="padding:6px 11px;">☁️ সিঙ্ক</button>
+        </div>
+        <div id="sync-detail-banner" class="sync-banner">
+          <span id="sync-detail-txt">✓ অটো-সিঙ্ক প্রস্তুত</span>
+          <button id="btn-enable-drive-api" class="btn btn-sm btn-danger" style="padding:3px 8px;font-size:10.5px;" hidden>Enable API</button>
+        </div>
+      </div>
+
+      <!-- Import & Backup Tiles -->
+      <div class="set-group-title">ইমপোর্ট ও ব্যাকআপ</div>
+      <div class="set-tile-grid">
+        <button id="btn-import-csv" class="set-tile"><span class="ic">📥</span><span>Google CSV ইমপোর্ট</span></button>
+        <button id="btn-export-csv" class="set-tile"><span class="ic">📤</span><span>CSV এক্সপোর্ট</span></button>
+        <button id="btn-export-json" class="set-tile"><span class="ic">🔐</span><span>ব্যাকআপ JSON</span></button>
+        <button id="btn-open-full-v" class="set-tile"><span class="ic">⛶</span><span>ফুল ড্যাশবোর্ড</span></button>
+      </div>
+      <input type="file" id="hidden-import-input" accept=".csv,.json" hidden>
+
+      <!-- Smart Controls with iOS Switches -->
+      <div class="set-group-title">স্মার্ট কন্ট্রোল ও নিরাপত্তা</div>
+      <div class="drop-card" style="padding:3px 12px;margin-bottom:11px;">
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;">🛡️ ডিফল্ট পাসওয়ার্ড ম্যানেজার</div>
+            <div style="font-size:10.5px;color:var(--muted);">Bitwarden-এর মতো ব্রাউজার কন্ট্রোল</div>
+          </div>
+          <label class="dk-switch"><input type="checkbox" id="set-default-pm"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;">☁️ রিয়েল-টাইম অটো সিঙ্ক</div>
+            <div style="font-size:10.5px;color:var(--muted);">অ্যাড/এডিট করলেই Google Drive-এ সিঙ্ক</div>
+          </div>
+          <label class="dk-switch"><input type="checkbox" id="set-auto-sync"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div style="font-weight:700;">⚡ স্মার্ট অটো-ফিল</div><div style="font-size:10.5px;color:var(--muted);">সাইট ও ইমেইল দেখে অটো বসবে</div></div>
+          <label class="dk-switch"><input type="checkbox" id="set-smart-autofill"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div style="font-weight:700;">🗝️ সিস্টেম পাসকি সাজেস্ট</div><div style="font-size:10.5px;color:var(--muted);">Windows/ফোনের মতো পাসকি প্রম্পট</div></div>
+          <label class="dk-switch"><input type="checkbox" id="set-passkey"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;">🔒 পাসকি PIN লক</div>
+            <div style="font-size:10.5px;color:var(--muted);">ডিফল্ট PIN: 3596</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;">
+            <input id="set-pk-pin" class="input" type="password" maxlength="8" style="width:60px;padding:4px 6px;text-align:center;font-weight:700;font-size:12px;" value="3596">
+            <label class="dk-switch"><input type="checkbox" id="set-pk-pin-req" checked><span class="dk-slider"></span></label>
+          </div>
+        </div>
+        <div class="toggle-row">
+          <div><div style="font-weight:700;">💾 অটো-সেভ পপআপ</div></div>
+          <label class="dk-switch"><input type="checkbox" id="set-autosave"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div><div style="font-weight:700;">🌐 রিমোট সাইট আইকন</div><div style="font-size:10.5px;color:var(--muted);">চালু করলে Google থেকে ফ্যাভিকন লোড হবে</div></div>
+          <label class="dk-switch"><input type="checkbox" id="set-remote-fav"><span class="dk-slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;">🔐 মাস্টার পাসওয়ার্ড লক</div>
+            <div style="font-size:10.5px;color:var(--muted);">PBKDF2 310k + সেশন-অনলি কী ও অটো-লক</div>
+          </div>
+          <button id="btn-setup-mp" class="btn btn-sm btn-glass">সেট করুন</button>
+        </div>
+        <div class="toggle-row">
+          <div><div style="font-weight:700;">🌙 ডার্ক মোড</div></div>
+          <label class="dk-switch"><input type="checkbox" id="set-dark-mode"><span class="dk-slider"></span></label>
+        </div>
+      </div>
+
+      <button id="btn-connect-google" class="google-btn" style="padding:9px 12px;font-size:12.5px;margin-bottom:8px;" hidden>
+        <span>Google অ্যাকাউন্ট কানেক্ট করুন</span>
+      </button>
+      <button id="btn-sign-out" class="btn btn-sm btn-danger" style="width:100%;">সাইন আউট</button>
+    </div>
+  </div>
+
+  <!-- MODAL: PASSKEY INSPECTOR -->
+  <div id="pk-detail-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <strong style="font-size:15.5px;">🗝️ Passkey Inspector</strong>
+        <button class="btn-icon ghost" id="close-pk-modal">✕</button>
+      </div>
+      <div id="pk-detail-body" style="font-size:12.5px;line-height:1.55;margin-bottom:14px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="pk-open-site" class="btn btn-sm btn-aqua" style="flex:1;">🌐 সাইট খুলুন</button>
+        <button id="pk-export-one" class="btn btn-sm btn-glass">📤 এক্সপোর্ট</button>
+        <button id="pk-del-one" class="btn btn-sm btn-danger">🗑️</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BITWARDEN-STYLE 3-DOT MENU -->
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
+
+
+  <!-- MODAL: MASKED PASSWORD INPUT (for Master Password / Encrypted Backup / Old PIN) -->
+  <div id="pw-prompt-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" style="max-width:360px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+        <strong id="pwp-title" style="font-size:15px;">পাসওয়ার্ড দিন</strong>
+        <button class="btn-icon ghost" id="pwp-close">✕</button>
+      </div>
+      <div id="pwp-sub" style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.45;"></div>
+      <input id="pwp-input" class="input" type="password" autocomplete="off" style="margin-bottom:8px;">
+      <input id="pwp-confirm" class="input" type="password" placeholder="পুনরায় লিখুন" autocomplete="off" style="margin-bottom:8px;" hidden>
+      <div id="pwp-err" style="font-size:11.5px;color:#dc2626;font-weight:700;min-height:16px;margin-bottom:8px;"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="pwp-ok" class="btn" style="flex:1;">নিশ্চিত করুন</button>
+        <button id="pwp-cancel" class="btn btn-glass">বাতিল</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="psl.js"></script>
+  <script src="directories.js"></script>
+  <script src="crypto.js"></script>
+  <script src="auth.js"></script>
+  <script src="health.js"></script>
+  <script src="importer.js"></script>
+  <script src="popup.js"></script>
+  <script src="v10-ui.js"></script>
+</body>
+</html>

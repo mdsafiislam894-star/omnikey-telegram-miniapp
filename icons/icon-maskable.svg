@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="okBgM" cx="28%" cy="22%" r="96%">
+      <stop offset="0" stop-color="#1e2f6e"/>
+      <stop offset=".48" stop-color="#0a122e"/>
+      <stop offset="1" stop-color="#040711"/>
+    </radialGradient>
+    <linearGradient id="okHexM" x1=".1" y1="0" x2=".9" y2="1">
+      <stop offset="0" stop-color="#60a5fa"/><stop offset=".48" stop-color="#2563eb"/><stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="okCoreM" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f1d48"/><stop offset="1" stop-color="#060b20"/>
+    </linearGradient>
+    <linearGradient id="okGoldM" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff8dc"/><stop offset=".48" stop-color="#f5c96a"/><stop offset="1" stop-color="#c98924"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#okBgM)"/>
+  <g transform="translate(256 256) scale(.74) translate(-256 -256)">
+    <path d="M256 64 L406 134 C414 138 418 146 418 155 V276 C418 358 348 416 256 454 C164 416 94 358 94 276 V155 C94 146 98 138 106 134 Z" fill="url(#okHexM)"/>
+    <path d="M256 84 L388 146 C394 149 398 155 398 162 V273 C398 342 336 393 256 428 C176 393 114 342 114 273 V162 C114 155 118 149 124 146 Z" fill="url(#okCoreM)"/>
+    <circle cx="192" cy="176" r="11" fill="#60a5fa"/>
+    <circle cx="234" cy="154" r="12" fill="#34d399"/>
+    <circle cx="278" cy="154" r="12" fill="#c084fc"/>
+    <circle cx="320" cy="176" r="11" fill="#fbbf24"/>
+    <circle cx="256" cy="248" r="62" fill="none" stroke="url(#okGoldM)" stroke-width="18"/>
+    <circle cx="256" cy="248" r="24" fill="url(#okGoldM)"/>
+    <path d="M244 268 H268 V364 L256 376 L244 364 Z" fill="url(#okGoldM)"/>
+    <rect x="268" y="314" width="26" height="15" rx="6" fill="url(#okGoldM)"/>
+    <rect x="268" y="340" width="20" height="14" rx="6" fill="url(#okGoldM)"/>
+  </g>
+</svg>

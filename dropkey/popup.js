@@ -1,0 +1,1329 @@
+/**
+ * DropKey Pro v10.3.0 — Ultra-Smart Popup Controller
+ * - Light Mode (Default) + Dark Mode instant toggle
+ * - Smart Category Grouping (Google, Facebook & Meta, Developer & AI, Social, Work, Finance, Shopping, etc.)
+ * - One-Click Launch & Auto-Login (clicking any account opens login page & fills email -> password automatically!)
+ * - Bitwarden-style 3-dot menu (Autofill, Launch & Auto-Login, Copy, Favorite, Clone, Edit, Delete)
+ * - Default Browser Password Manager control (like Bitwarden in Chrome/Brave Settings)
+ * - Ultra-Powerful Health Tab (HIBP breach counts + cross-site reuse map + 2FA audit + 1-click Fix)
+ */
+(function () {
+  'use strict';
+
+  const C = window.DropKeyCrypto;
+  const A = window.DropKeyAuth;
+  const H = window.DropKeyHealth;
+  const IMP = window.DropKeyImporter;
+
+  let session = null;
+  let vault = null;
+  let settings = null;
+  let activeTab = null;
+  let activeHost = '';
+  let currentNav = 'vault';
+  let leakMap = {};
+  let healthFilter = 'all';
+  const collapsedCats = new Set();
+  let authPro2faCache = [];
+  let authPro2faTimer = null;
+
+  function fetchAuthPro2faCodes(rerender = false) {
+    try {
+      chrome.runtime.sendMessage({ type: 'GET_ALL_2FA_CODES' }, (res) => {
+        if (chrome.runtime.lastError || !res?.ok || res.locked) return;
+        authPro2faCache = Array.isArray(res.codes) ? res.codes : [];
+        if (rerender && vault && $('tab-vault') && !$('tab-vault').hidden) {
+          document.querySelectorAll('.dk-live-2fa[data-2fa-id]').forEach((el) => {
+            const m = authPro2faCache.find((c) => c.id === el.dataset['2faId']);
+            if (!m) return;
+            el.dataset['2faCode'] = m.code;
+            const fmt = m.code.length === 6 ? m.code.slice(0, 3) + ' ' + m.code.slice(3) : m.code;
+            el.innerHTML = `🔐 ${escapeHtml(fmt)} <span style="opacity:.75;font-size:10px">${m.left}s</span>`;
+          });
+        }
+      });
+    } catch (_) {}
+  }
+
+  function findLinkedAuthPro2fa(item) {
+    if (!authPro2faCache.length || !item || item.kind === 'passkey') return null;
+    const host = C.extractHost(item.url || item.title || '').toLowerCase();
+    const user = String(item.user || item.sub || '').trim().toLowerCase();
+    const userLocal = user.includes('@') ? user.split('@')[0] : user;
+    let best = null, bestScore = 0;
+    for (const c of authPro2faCache) {
+      const hay = `${c.issuer} ${c.name} ${c.domains}`.toLowerCase();
+      let sc = 0;
+      if (host && (hay.includes(host) || (host.split('.')[0].length >= 3 && hay.includes(host.split('.')[0])))) sc += 20;
+      if (user && user.length >= 4 && hay.includes(user)) sc += 50;
+      else if (userLocal && userLocal.length >= 4 && hay.includes(userLocal)) sc += 25;
+      if (sc >= 40 && sc > bestScore) { best = c; bestScore = sc; }
+    }
+    return best;
+  }
+
+  const $ = (id) => document.getElementById(id);
+  const isEmbedded = (() => { try { return window.self !== window.top; } catch { return true; } })();
+  if (isEmbedded) document.documentElement.classList.add('vk-embed');
+
+  function getParentThemePrefs() {
+    try {
+      const raw = localStorage.getItem('voltkeyThemePrefs');
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
+  }
+
+  function showToast(msg, isErr = false) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => { t.className = 'toast'; }, 2400);
+  }
+
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function colorIdx(str) {
+    let h = 0;
+    const s = String(str || 'a');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 4;
+    return Math.abs(h);
+  }
+
+  function applyTheme(theme, palette) {
+    const prefs = getParentThemePrefs();
+    const t = theme === 'dark' || theme === 'light' ? theme : (prefs?.theme === 'dark' ? 'dark' : 'light');
+    const p = palette || prefs?.palette || 'claude';
+    document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.setAttribute('data-palette', p);
+    const btn = $('btn-theme');
+    if (btn) btn.textContent = t === 'dark' ? '☀️' : '🌙';
+    const chk = $('set-dark-mode');
+    if (chk) chk.checked = t === 'dark';
+  }
+
+  function closePopupGracefully() {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'VOLTKEY_CLOSE_POPUP' }, location.origin);
+        return;
+      }
+    } catch (_) {}
+    window.close();
+  }
+
+  function copyText(text, label, isSecret = false) {
+    if (!text) return showToast('কপি করার কিছু নেই', true);
+    navigator.clipboard.writeText(text).then(() => {
+      const sec = (settings && Number(settings.clipboardClearSeconds)) || 30;
+      showToast(isSecret && sec > 0 ? `${label} কপি হয়েছে (${sec}s পর ক্লিয়ার)` : `${label} কপি হয়েছে`);
+      if (isSecret && sec > 0) {
+        chrome.runtime.sendMessage({ t: 'schedule_clipboard_clear', seconds: sec, expectedText: text }).catch(() => {});
+      }
+    }).catch(() => showToast('কপি করা যায়নি', true));
+  }
+
+  function updateSyncStatusUI(meta) {
+    const chip = $('sync-status-chip');
+    const banner = $('sync-detail-banner');
+    const txt = $('sync-detail-txt');
+    const apiBtn = $('btn-enable-drive-api');
+    if (!meta) return;
+    if (meta.state === 'syncing') {
+      if (chip) chip.textContent = '↻ Syncing...';
+      if (banner) banner.className = 'sync-banner';
+      if (txt) txt.textContent = '☁️ Google Drive-এ সিঙ্ক হচ্ছে...';
+      if (apiBtn) apiBtn.hidden = true;
+    } else if (meta.state === 'error' && meta.error) {
+      if (chip) chip.textContent = '⚠ Sync Issue';
+      if (banner) banner.className = 'sync-banner err';
+      if (txt) txt.textContent = '⚠️ ' + meta.error;
+      if (apiBtn) apiBtn.hidden = !meta.needsDriveApi;
+    } else if (meta.lastSyncAt) {
+      const timeStr = new Date(meta.lastSyncAt).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+      if (chip) chip.textContent = '● Synced';
+      if (banner) banner.className = 'sync-banner';
+      if (txt) txt.textContent = `✓ সর্বশেষ সিঙ্ক: ${timeStr}`;
+      if (apiBtn) apiBtn.hidden = true;
+    } else {
+      if (chip) chip.textContent = session && session.account && session.account.provider === 'google' ? '● Ready' : '● Local';
+      if (banner) banner.className = 'sync-banner';
+      if (txt) txt.textContent = session && session.account && session.account.provider === 'google' ? '☁️ অটো-সিঙ্ক চালু আছে' : 'অফলাইন লোকাল ভল্ট';
+      if (apiBtn) apiBtn.hidden = true;
+    }
+  }
+
+  async function runAutoSync(interactive = false) {
+    if (!session || !session.account || session.account.provider !== 'google') return null;
+    updateSyncStatusUI({ state: 'syncing' });
+    const res = await new Promise(r => chrome.runtime.sendMessage({ t: 'trigger_cloud_sync', interactive }, r));
+    const meta = await A.getSyncMeta();
+    updateSyncStatusUI(meta);
+    if (res && res.synced) {
+      vault = await C.loadVault(session.key, session.storageKey);
+      fetchAuthPro2faCodes(false);
+    if (!authPro2faTimer) authPro2faTimer = setInterval(() => fetchAuthPro2faCodes(true), 2500);
+    renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+    }
+    return res;
+  }
+
+  async function persistVault() {
+    await C.saveVault(vault, session.key, session.salt, session.storageKey);
+    chrome.runtime.sendMessage({ t: 'refresh_badge' }).catch(() => {});
+    if (settings && settings.autoCloudSync && session && session.account && session.account.provider === 'google') {
+      runAutoSync(false);
+    }
+  }
+
+  function renderAvatar(el, account) {
+    if (account && account.picture) {
+      el.innerHTML = `<img src="${escapeHtml(account.picture)}" alt="">`;
+    } else {
+      el.textContent = A.getInitials(account);
+    }
+  }
+
+  function accountBadgeText(user, name, urlOrHost) {
+    const u = String(user || '').trim();
+    if (u) {
+      const local = u.split('@')[0];
+      const trailingDigits = local.match(/([0-9]{2}|[0-9][a-zA-Z])$/);
+      if (trailingDigits) return trailingDigits[1].toUpperCase();
+      const parts = local.split(/[._-]+/).filter(Boolean);
+      if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+      return local.slice(0, 2).toUpperCase();
+    }
+    return C.safeInitial(name || urlOrHost);
+  }
+
+  function siteIconHtml(urlOrHost, name, user = '', id = '') {
+    const fav = C.getFaviconUrl(urlOrHost, Boolean(settings && settings.remoteFavicons));
+    const seed = String(user || '') + '|' + String(id || '') + '|' + String(name || urlOrHost || '');
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) h = ((h * 33) ^ seed.charCodeAt(i)) >>> 0;
+    const idx = h % 7;
+    const label = escapeHtml(accountBadgeText(user, name, urlOrHost));
+    if (fav) return `<div class="site-icon dk-av dk-av-${idx}"><img src="${fav}" alt="${label}"></div>`;
+    return `<div class="site-icon dk-av dk-av-${idx}">${label}</div>`;
+  }
+
+  function attachFaviconFallbacks(container) {
+    container.querySelectorAll('.site-icon img').forEach(img => {
+      img.addEventListener('error', () => {
+        const parent = img.parentElement;
+        if (!parent) return;
+        const ch = img.getAttribute('alt') || '?';
+        parent.classList.add('fallback-' + colorIdx(ch));
+        parent.textContent = ch;
+      });
+    });
+  }
+
+  async function init() {
+    settings = await C.getSettings();
+    const prefs = getParentThemePrefs();
+    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'aurora');
+
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    activeTab = tab || null;
+    activeHost = activeTab && activeTab.url && /^https?:\/\//i.test(activeTab.url) ? C.extractHost(activeTab.url) : '';
+
+    const mpMeta = await C.getMasterMeta();
+    session = await C.getSession();
+    if (!session && mpMeta && mpMeta.enabled) {
+      $('login-view').hidden = true;
+      $('main-view').hidden = true;
+      $('mp-unlock-view').hidden = false;
+      setTimeout(() => $('mp-unlock-input').focus(), 40);
+      return;
+    }
+    if (!session) {
+      // Seamless OMNIKEY session attach: never show a second login gate inside Vault!
+      try {
+        const res = await chrome.storage.local.get(['vkBgDriveSession_v1', 'dropkey_google_token_v8']);
+        const bg = res?.vkBgDriveSession_v1;
+        const tok = (bg?.token && (!bg.expiresAt || Date.now() < bg.expiresAt - 60000))
+          ? bg.token
+          : (res?.dropkey_google_token_v8?.accessToken || '');
+        if (tok) {
+          const gAcc = (bg?.email && bg?.sub)
+            ? { provider: 'google', sub: bg.sub, email: bg.email, name: bg.name || bg.email.split('@')[0], picture: bg.picture || '' }
+            : await A.fetchGoogleProfile(tok).catch(() => null);
+          if (gAcc?.email) {
+            await C.initAccountVault(gAcc);
+            session = await C.getSession();
+          }
+        }
+      } catch (_) {}
+      if (!session) {
+        await A.signInLocal('My Vault');
+        session = await C.getSession();
+      }
+    }
+
+    try {
+      vault = await C.loadVault(session.key, session.storageKey);
+      showMainApp();
+    } catch (err) {
+      showToast('ভল্ট ডিক্রিপ্ট ত্রুটি: ' + (err.message || err), true);
+    }
+  }
+
+  function showMainApp() {
+    $('login-view').hidden = true;
+    $('main-view').hidden = false;
+
+    const acc = session.account || { name: 'DropKey User', email: 'local@dropkey.pro' };
+    renderAvatar($('btn-avatar'), acc);
+    renderAvatar($('acc-avatar-lg'), acc);
+    $('acc-name').textContent = acc.name || 'DropKey User';
+    $('acc-email').textContent = acc.email || 'Local Vault';
+    $('btn-connect-google').hidden = acc.provider === 'google';
+    const isMp = Boolean(session.masterLockedMode || session.masterProtected);
+    $('btn-lock-vault').hidden = !isMp;
+    if (isMp && $('btn-setup-mp')) $('btn-setup-mp').textContent = 'চালু আছে';
+    try { window.dispatchEvent(new CustomEvent('dk-vault-unlocked')); } catch (_) {}
+    $('sync-status-chip').textContent = acc.provider === 'google' ? '● Ready' : '● Local';
+
+    $('set-default-pm').checked = Boolean(settings.defaultPasswordManager);
+    $('set-smart-autofill').checked = Boolean(settings.smartAutoFill);
+    $('set-passkey').checked = Boolean(settings.passkeyIntercept);
+    $('set-pk-pin-req').checked = settings.passkeyPinRequired !== false;
+    $('set-pk-pin').value = ''; $('set-pk-pin').placeholder = '••••';
+    if ($('set-remote-fav')) $('set-remote-fav').checked = Boolean(settings.remoteFavicons);
+    $('set-autosave').checked = Boolean(settings.autoSavePrompt);
+    $('set-auto-sync').checked = settings.autoCloudSync !== false;
+    A.getSyncMeta().then(updateSyncStatusUI);
+    if (settings.autoCloudSync !== false && acc.provider === 'google') {
+      runAutoSync(false);
+    }
+    $('btn-group-toggle').classList.toggle('active', Boolean(settings.groupedView));
+
+    renderVaultTab();
+  }
+
+  // ===== TAB 1: VAULT (Smart Categorized + Bitwarden Layout) =====
+  function renderVaultTab() {
+    const q = ($('vault-search').value || '').trim().toLowerCase();
+    const typeFilter = $('type-filter').value;
+    const grouped = Boolean(settings.groupedView) && !q;
+
+    const normUser = (u) => String(u || '').trim().toLowerCase();
+    const passkeyMatchesLogin = (pk, login) => {
+      if (!pk || !login) return false;
+      if (!C.domainsMatch(pk.rpId, login.url || login.name)) return false;
+      const pu = normUser(pk.userName);
+      const lu = normUser(login.user);
+      if (pu && lu) return pu === lu;
+      return false;
+    };
+
+    const logins = (vault.logins || []).map(it => ({
+      kind: 'login',
+      id: it.id,
+      title: it.name || C.extractHost(it.url) || 'Untitled',
+      sub: it.user || 'No username',
+      url: it.url || '',
+      favorite: Boolean(it.favorite),
+      hasPasskey: (vault.passkeys || []).some(p => passkeyMatchesLogin(p, it)),
+      cat: C.detectCategory(it.url || it.androidPackage, it.name),
+      raw: it
+    }));
+
+    const passkeys = (vault.passkeys || []).map(pk => ({
+      kind: 'passkey',
+      id: pk.id,
+      title: pk.rpId || pk.rpName || 'Passkey',
+      sub: pk.userName || pk.userDisplayName || 'Passkey Account',
+      url: 'https://' + (pk.rpId || ''),
+      favorite: false,
+      hasPasskey: true,
+      cat: C.detectCategory(pk.rpId, pk.rpName),
+      raw: pk
+    }));
+
+    // Current site suggestions
+    const siteBlock = $('current-site-block');
+    const siteList = $('current-site-list');
+    if (activeHost && !q && (typeFilter === 'all' || typeFilter === 'site')) {
+      const siteMatches = logins.filter(x => C.loginMatchesHost(x.raw, activeHost));
+      if (siteMatches.length) {
+        siteBlock.hidden = false;
+        $('current-site-label').textContent = activeHost;
+        siteList.innerHTML = siteMatches.map(item => buildVaultRowHtml(item, true)).join('');
+        attachFaviconFallbacks(siteList);
+        bindRowEvents(siteList);
+      } else {
+        siteBlock.hidden = true;
+      }
+    } else {
+      siteBlock.hidden = true;
+    }
+
+    let combined = [];
+    if (typeFilter === 'login') combined = logins;
+    else if (typeFilter === 'passkey') combined = passkeys;
+    else if (typeFilter === 'favorite') combined = logins.filter(x => x.favorite);
+    else if (typeFilter === 'site') {
+      combined = [
+        ...logins.filter(x => activeHost && C.loginMatchesHost(x.raw, activeHost)),
+        ...passkeys.filter(x => activeHost && C.domainsMatch(x.raw.rpId, activeHost))
+      ];
+    } else {
+      const standalonePasskeys = passkeys.filter(pk => !(vault.logins || []).some(lg => passkeyMatchesLogin(pk.raw, lg)));
+      combined = [...logins, ...standalonePasskeys];
+    }
+
+    if (q) {
+      const aliasMap = { fb: 'facebook', gh: 'github', gm: 'google', ig: 'instagram', yt: 'youtube', ms: 'microsoft', tw: 'twitter', wp: 'whatsapp' };
+      const q2 = aliasMap[q] || q;
+      combined = combined.filter(x =>
+        x.title.toLowerCase().includes(q) ||
+        x.title.toLowerCase().includes(q2) ||
+        x.sub.toLowerCase().includes(q) ||
+        x.url.toLowerCase().includes(q) ||
+        x.url.toLowerCase().includes(q2) ||
+        x.cat.label.toLowerCase().includes(q)
+      );
+    }
+
+    combined.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.title.localeCompare(b.title));
+
+    const listEl = $('vault-list');
+    if (!combined.length) {
+      listEl.innerHTML = `
+        <div class="empty-box">
+          <div style="font-size:28px;margin-bottom:6px;">💧</div>
+          <div>ভল্টে এখনো কোনো আইটেম নেই।</div>
+          <div style="margin-top:10px;display:flex;gap:8px;justify-content:center;">
+            <button class="btn btn-sm" id="empty-add-btn">+ নতুন যোগ করুন</button>
+            <button class="btn btn-sm btn-mint" id="empty-imp-btn">📥 Google CSV ইমপোর্ট</button>
+          </div>
+        </div>
+      `;
+      const ea = listEl.querySelector('#empty-add-btn');
+      const ei = listEl.querySelector('#empty-imp-btn');
+      if (ea) ea.addEventListener('click', () => openEditModal(null));
+      if (ei) ei.addEventListener('click', () => $('hidden-import-input').click());
+      return;
+    }
+
+    if (grouped) {
+      const groupMap = new Map();
+      for (const item of combined) {
+        const k = item.cat.id;
+        if (!groupMap.has(k)) groupMap.set(k, { cat: item.cat, items: [] });
+        groupMap.get(k).items.push(item);
+      }
+      const groups = Array.from(groupMap.values()).sort((a, b) => a.cat.order - b.cat.order);
+
+      listEl.innerHTML = groups.map(g => {
+        const isCol = collapsedCats.has(g.cat.id);
+        return `
+          <div class="cat-group ${isCol ? 'collapsed' : ''}" data-cat="${g.cat.id}">
+            <div class="cat-head">
+              <div class="cat-head-left">
+                <span>${g.cat.icon}</span>
+                <span>${escapeHtml(g.cat.label)}</span>
+                <span class="cat-count">${g.items.length}</span>
+              </div>
+              <span class="cat-chevron">▾</span>
+            </div>
+            <div class="cat-body">
+              ${g.items.map(it => buildVaultRowHtml(it, false)).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.cat-head').forEach(head => {
+        head.addEventListener('click', () => {
+          const grp = head.closest('.cat-group');
+          const id = grp.getAttribute('data-cat');
+          grp.classList.toggle('collapsed');
+          if (grp.classList.contains('collapsed')) collapsedCats.add(id);
+          else collapsedCats.delete(id);
+        });
+      });
+    } else {
+      listEl.innerHTML = combined.map(item => buildVaultRowHtml(item, false)).join('');
+    }
+
+    attachFaviconFallbacks(listEl);
+    bindRowEvents(listEl);
+    listEl.querySelectorAll('.dk-live-2fa').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const code = btn.dataset['2faCode'];
+        if (code) copyWithFeedback(code, `🔐 2FA কোড ${code} কপি হয়েছে!`);
+      });
+    });
+  }
+
+  function buildVaultRowHtml(item, isCurrentSite) {
+    const isPk = item.kind === 'passkey';
+    const pkBadge = (isPk || item.hasPasskey) ? '<span class="badge-passkey">Passkey</span>' : '';
+    const favStar = item.favorite ? '<span style="font-size:11px;">⭐</span>' : '';
+    const launchIcon = isCurrentSite
+      ? `<button class="btn-icon ghost act-fill" title="অটো-ফিল করুন"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>`
+      : (!isPk && item.url && !/^android(app)?:\/\//i.test(item.url) ? `<button class="btn-icon ghost act-launch" title="সাইট খুলুন ও অটো-লগইন"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>` : '');
+
+    return `
+      <div class="bw-card" data-kind="${item.kind}" data-id="${escapeHtml(item.id)}" data-current="${isCurrentSite ? '1' : '0'}">
+        ${siteIconHtml(item.url || item.title, item.title, item.user, item.id)}
+        <div class="item-info">
+          <div class="item-title">
+            <span class="item-title-text">${escapeHtml(item.title)}</span>
+            ${favStar}${pkBadge}
+          </div>
+          <div class="item-sub">${escapeHtml(item.sub)}</div>
+          ${(() => {
+            const c = findLinkedAuthPro2fa(item);
+            if (!c) return '';
+            const fmt = c.code.length === 6 ? c.code.slice(0, 3) + ' ' + c.code.slice(3) : c.code;
+            return `<button type="button" class="dk-live-2fa" data-2fa-id="${escapeHtml(c.id)}" data-2fa-code="${escapeHtml(c.code)}" title="ক্লিক করলে লাইভ 2FA কোড কপি হবে" style="margin-top:3px;display:inline-flex;align-items:center;gap:4px;padding:1.5px 7px;border-radius:7px;border:1px solid rgba(37,99,235,0.28);background:rgba(37,99,235,0.09);color:#1d4ed8;font:700 11px/1.35 ui-monospace,Menlo,monospace;cursor:pointer;">🔐 ${escapeHtml(fmt)} <span style="opacity:.75;font-size:10px">${c.left}s</span></button>`;
+          })()}
+        </div>
+        <div class="item-actions">
+          ${launchIcon}
+          <button class="btn-icon ghost act-copy" title="${isPk ? 'ইউজারনেম কপি' : 'পাসওয়ার্ড কপি'}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button class="btn-icon ghost act-more" title="আরও অপশন">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  async function directScriptFill(tabId, user, pass, totpCode) {
+    try {
+      // Ensure dropkey/content.js is injected on already-open tabs so Step 2 (password page) also auto-fills!
+      await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['dropkey/content.js'] }).catch(() => {});
+      const results = await chrome.scripting.executeScript({
+        target: { tabId, frameIds: [0] },
+        args: [user || '', pass || '', totpCode || ''],
+        func: (u, p, otp) => {
+          const setVal = (el, val) => {
+            if (!el || !val) return false;
+            try { el.focus(); } catch (_) {}
+            const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+            if (desc && desc.set) desc.set.call(el, val);
+            else el.value = val;
+            try { el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true, inputType: 'insertText', data: val })); }
+            catch (_) { el.dispatchEvent(new Event('input', { bubbles: true, composed: true })); }
+            el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+            return true;
+          };
+          const visible = Array.from(document.querySelectorAll('input')).filter(i => {
+            if (i.disabled || i.readOnly) return false;
+            const r = i.getBoundingClientRect();
+            return r.width > 10 && r.height > 10;
+          });
+          const passEl = visible.find(i => i.type === 'password');
+          let userEl =
+            visible.find(i => i.id === 'identifierId' || i.name === 'identifier' || i.type === 'email') ||
+            visible.find(i => ['email', 'text', 'tel'].includes((i.type || 'text').toLowerCase()) && !/search|query/i.test((i.name || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+          let ok = false;
+          if (userEl && u) {
+            ok = setVal(userEl, u) || ok;
+            try { sessionStorage.setItem('dk_last_email_hint', u); } catch (_) {}
+          }
+          if (passEl && p) ok = setVal(passEl, p) || ok;
+          if (otp) {
+            const otpEl = visible.find(i => (i.autocomplete || '').toLowerCase() === 'one-time-code' || /otp|totp|2fa|code/i.test((i.name || '') + ' ' + (i.id || '')));
+            if (otpEl) ok = setVal(otpEl, otp) || ok;
+          }
+          return ok;
+        }
+      });
+      return Array.isArray(results) && results.some(r => r && r.result === true);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function autofillOrLaunch(loginItem, forceLaunch = false) {
+    const onSameSite = !forceLaunch && activeTab && activeTab.id && activeHost && C.loginMatchesHost(loginItem, activeHost);
+    if (onSameSite) {
+      let totpCode = '';
+      if (loginItem.totp) {
+        const t = await C.generateTotp(loginItem.totp);
+        if (t) totpCode = t.code;
+      }
+      // Arm this tab in background so Step 2 (Password screen after clicking Next!) auto-fills this exact account!
+      await new Promise(r => chrome.runtime.sendMessage({ t: 'arm_tab_autologin', id: loginItem.id, tabId: activeTab.id, url: activeTab.url }, r));
+
+      chrome.tabs.sendMessage(activeTab.id, {
+        t: 'dk_fill_now',
+        user: loginItem.user,
+        pass: loginItem.pass,
+        totpCode
+      }, { frameId: 0 }, async (resp) => {
+        if (chrome.runtime.lastError || !resp || !resp.ok) {
+          const filled = await directScriptFill(activeTab.id, loginItem.user, loginItem.pass, totpCode);
+          if (filled) {
+            showToast('অটো-ফিল সম্পন্ন!');
+            closePopupGracefully();
+          } else {
+            copyText(loginItem.user || loginItem.pass, 'অ্যাকাউন্ট');
+          }
+        } else {
+          showToast('অটো-ফিল সম্পন্ন!');
+          closePopupGracefully();
+        }
+      });
+    } else if (loginItem.url) {
+      chrome.runtime.sendMessage({ t: 'launch_and_autologin', id: loginItem.id }, () => {
+        closePopupGracefully();
+      });
+    } else {
+      openEditModal(loginItem);
+    }
+  }
+
+  function bindRowEvents(container) {
+    container.querySelectorAll('.bw-card').forEach(card => {
+      const kind = card.getAttribute('data-kind');
+      const id = card.getAttribute('data-id');
+
+      // Clicking any account card -> Smart Autofill (if on site) OR Launch & Auto-Login (if on another tab)!
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (kind === 'login') {
+          const item = vault.logins.find(x => x.id === id);
+          if (item) autofillOrLaunch(item, false);
+        } else {
+          const pk = vault.passkeys.find(x => x.id === id);
+          if (pk) openPasskeyInspector(pk);
+        }
+      });
+
+      const fillBtn = card.querySelector('.act-fill');
+      if (fillBtn) {
+        fillBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = vault.logins.find(x => x.id === id);
+          if (item) autofillOrLaunch(item, false);
+        });
+      }
+
+      const launchBtn = card.querySelector('.act-launch');
+      if (launchBtn) {
+        launchBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const item = vault.logins.find(x => x.id === id);
+          if (item) autofillOrLaunch(item, true);
+        });
+      }
+
+      const copyBtn = card.querySelector('.act-copy');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (kind === 'login') {
+            const item = vault.logins.find(x => x.id === id);
+            if (item) copyText(item.pass, 'পাসওয়ার্ড', true);
+          } else {
+            const pk = vault.passkeys.find(x => x.id === id);
+            if (pk) copyText(pk.userName || pk.rpId, 'ইউজারনেম');
+          }
+        });
+      }
+
+      const moreBtn = card.querySelector('.act-more');
+      if (moreBtn) {
+        moreBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openContextMenu(e.currentTarget, kind, id);
+        });
+      }
+    });
+  }
+
+  function closeContextMenu() { $('ctx-menu').hidden = true; }
+
+  // Bitwarden-Exact 3-Dot Menu (Autofill, Launch & Auto-Login, Favorite, Edit, Clone, Copy, Delete)
+  function openContextMenu(anchorBtn, kind, id) {
+    const menu = $('ctx-menu');
+    const rect = anchorBtn.getBoundingClientRect();
+
+    if (kind === 'login') {
+      const item = vault.logins.find(x => x.id === id);
+      if (!item) return;
+      menu.innerHTML = `
+        <button class="ctx-item" data-act="fill">⚡ Autofill / Auto-Login</button>
+        <button class="ctx-item" data-act="copy-user">👤 Copy Email / User</button>
+        <button class="ctx-item" data-act="copy-pass">🔑 Copy Password</button>
+        ${item.totp ? '<button class="ctx-item" data-act="copy-totp">⏱️ Copy 2FA Code</button>' : ''}
+        <div class="ctx-sep"></div>
+        <button class="ctx-item" data-act="fav">${item.favorite ? '★ Remove Favorite' : '☆ Favorite'}</button>
+        <button class="ctx-item" data-act="edit">✏️ Edit</button>
+        <button class="ctx-item" data-act="clone">📋 Clone</button>
+        <div class="ctx-sep"></div>
+        <button class="ctx-item danger" data-act="del">🗑️ Delete</button>
+      `;
+      menu.querySelectorAll('.ctx-item').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const act = btn.getAttribute('data-act');
+          closeContextMenu();
+          if (act === 'fill') await autofillOrLaunch(item, false);
+          else if (act === 'copy-user') copyText(item.user, 'ইউজারনেম');
+          else if (act === 'copy-pass') copyText(item.pass, 'পাসওয়ার্ড', true);
+          else if (act === 'copy-totp') { const t = await C.generateTotp(item.totp); if (t) copyText(t.code, '2FA কোড'); }
+          else if (act === 'fav') {
+            item.favorite = !item.favorite;
+            item.updatedAt = Date.now();
+            await persistVault();
+            renderVaultTab();
+            showToast(item.favorite ? 'ফেভারিটে যোগ হয়েছে' : 'ফেভারিট থেকে সরানো হয়েছে');
+          } else if (act === 'edit') openEditModal(item);
+          else if (act === 'clone') {
+            vault.logins.push({ ...item, id: crypto.randomUUID(), name: item.name + ' (Copy)', createdAt: Date.now(), updatedAt: Date.now() });
+            await persistVault();
+            renderVaultTab();
+            showToast('অ্যাকাউন্ট ক্লোন হয়েছে');
+          } else if (act === 'del') {
+            if (!confirm('এই আইটেমটি স্থায়ীভাবে ডিলিট করবেন?')) return;
+            vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[id] = Date.now();
+            vault.logins = vault.logins.filter(x => x.id !== id);
+            await persistVault();
+            renderVaultTab();
+            renderHealthTab();
+            showToast('অ্যাকাউন্ট ডিলিট হয়েছে');
+          }
+        });
+      });
+    } else {
+      const pk = vault.passkeys.find(x => x.id === id);
+      if (!pk) return;
+      menu.innerHTML = `
+        <button class="ctx-item" data-act="launch">🌐 Open Site</button>
+        <button class="ctx-item" data-act="copy-user">👤 Copy Username</button>
+        <div class="ctx-sep"></div>
+        <button class="ctx-item danger" data-act="del">🗑️ Delete Passkey</button>
+      `;
+      menu.querySelectorAll('.ctx-item').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const act = btn.getAttribute('data-act');
+          closeContextMenu();
+          if (act === 'launch') chrome.tabs.create({ url: 'https://' + pk.rpId });
+          else if (act === 'copy-user') copyText(pk.userName || pk.rpId, 'ইউজারনেম');
+          else if (act === 'del') {
+            if (!confirm('এই আইটেমটি স্থায়ীভাবে ডিলিট করবেন?')) return;
+            vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[id] = Date.now();
+            vault.passkeys = vault.passkeys.filter(x => x.id !== id);
+            await persistVault();
+            renderVaultTab();
+            renderPasskeyTab();
+            showToast('পাসকি ডিলিট হয়েছে');
+          }
+        });
+      });
+    }
+
+    menu.hidden = false;
+    menu.style.top = Math.min(window.innerHeight - menu.offsetHeight - 10, rect.bottom + 4) + 'px';
+    menu.style.left = Math.max(10, Math.min(window.innerWidth - menu.offsetWidth - 10, rect.right - menu.offsetWidth)) + 'px';
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#ctx-menu') && !e.target.closest('.act-more')) closeContextMenu();
+  });
+
+  // ===== TAB 2: PASSKEY =====
+  function renderPasskeyTab() {
+    const q = ($('pk-search').value || '').trim().toLowerCase();
+    let list = (vault.passkeys || []).slice().sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+    if (q) {
+      list = list.filter(p => (p.rpId || '').toLowerCase().includes(q) || (p.userName || '').toLowerCase().includes(q));
+    }
+    const el = $('passkey-list');
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-box"><div style="font-size:28px;margin-bottom:6px;">🗝️</div><div>এখনো কোনো পাসকি সেভ নেই।</div><div style="font-size:11.5px;margin-top:4px;">যেকোনো সাইটে Passkey তৈরি করলে DropKey Pro সাজেস্ট করবে।</div></div>`;
+      return;
+    }
+    el.innerHTML = list.map(pk => {
+      const dateStr = pk.lastUsedAt ? new Date(pk.lastUsedAt).toLocaleDateString('bn-BD') : 'নতুন';
+      return `
+        <div class="bw-card" data-kind="passkey" data-id="${escapeHtml(pk.id)}">
+          ${siteIconHtml('https://' + pk.rpId, pk.rpId, pk.userName, pk.id)}
+          <div class="item-info">
+            <div class="item-title"><span class="item-title-text">${escapeHtml(pk.rpId)}</span><span class="badge-passkey">Passkey</span></div>
+            <div class="item-sub">${escapeHtml(pk.userName || pk.userDisplayName || 'Account')} • ${pk.useCount ?? pk.signCount ?? 0}x (${dateStr})</div>
+          </div>
+          <button class="btn-icon ghost act-more">⋮</button>
+        </div>
+      `;
+    }).join('');
+    attachFaviconFallbacks(el);
+    bindRowEvents(el);
+  }
+
+  // ===== TAB 3: ULTRA-POWERFUL HEALTH =====
+  function renderHealthTab() {
+    const rep = H.analyzeVault(vault, leakMap);
+    const ring = $('health-score-ring');
+    ring.textContent = String(rep.overallScore);
+    if (rep.overallScore >= 80) {
+      ring.style.background = 'var(--grad-mint)';
+      $('health-sub').textContent = 'চমৎকার! আপনার অ্যাকাউন্টগুলো সুরক্ষিত';
+    } else if (rep.overallScore >= 55) {
+      ring.style.background = 'var(--grad-sunset)';
+      $('health-sub').textContent = `${rep.accountReports.length}টি অ্যাকাউন্টে মনোযোগ প্রয়োজন`;
+    } else {
+      ring.style.background = 'var(--grad-danger)';
+      $('health-sub').textContent = `জরুরি! ${rep.leaked.length} লিকড, ${rep.reused.length} পুনর্ব্যবহৃত`;
+    }
+
+    $('st-leaked').textContent = String(rep.leaked.length);
+    $('st-reused').textContent = String(rep.reused.length);
+    $('st-weak').textContent = String(rep.weak.length + rep.personal.length);
+    $('st-no2fa').textContent = String(rep.unprotected.length + rep.insecureHttp.length);
+    const dupCount = (rep.duplicateIds || []).length;
+    $('dup-clean-bar').hidden = dupCount === 0;
+    if (dupCount > 0) $('dup-clean-txt').textContent = `🧹 ${dupCount}টি ডুপ্লিকেট অ্যাকাউন্ট পাওয়া গেছে`;
+
+    document.querySelectorAll('.stat-box').forEach(b => b.classList.toggle('active', b.getAttribute('data-hfilter') === healthFilter));
+    const filterLabels = { all: 'সব সমস্যা', leaked: '🚨 লিকড পাসওয়ার্ড', reused: '🔁 একাধিক সাইটে ব্যবহৃত', weak: '⚠️ দুর্বল / ব্যক্তিগত তথ্যযুক্ত', no2fa: '🛡️ 2FA নেই / অনিরাপদ HTTP' };
+    $('health-filter-bar').hidden = healthFilter === 'all';
+    $('health-filter-lbl').textContent = filterLabels[healthFilter] || 'সব সমস্যা';
+
+    let reports = rep.accountReports;
+    if (healthFilter === 'leaked') reports = reports.filter(r => r.reasons.some(x => x.type === 'leaked'));
+    else if (healthFilter === 'reused') reports = reports.filter(r => r.reasons.some(x => x.type === 'reused'));
+    else if (healthFilter === 'weak') reports = reports.filter(r => r.reasons.some(x => x.type === 'weak' || x.type === 'personal'));
+    else if (healthFilter === 'no2fa') reports = reports.filter(r => r.reasons.some(x => x.type === 'no2fa' || x.type === 'http'));
+
+    const issuesEl = $('health-issues-list');
+    if (!reports.length) {
+      issuesEl.innerHTML = `<div class="empty-box" style="padding:18px;">✅ এই ক্যাটাগরিতে কোনো সমস্যা পাওয়া যায়নি।</div>`;
+      return;
+    }
+
+    issuesEl.innerHTML = reports.map(r => {
+      const it = r.item;
+      const sevPill = r.severity === 3 ? '<span class="pill danger">CRITICAL</span>' : r.severity === 2 ? '<span class="pill amber">HIGH RISK</span>' : '<span class="pill cyan">ADVICE</span>';
+      const lines = r.reasons.map(rs => `<div class="risk-line ${rs.type === 'leaked' ? 'crit' : ''}">• ${escapeHtml(rs.text)}</div>`).join('');
+      return `
+        <div class="risk-card" data-fix-id="${escapeHtml(it.id)}">
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${siteIconHtml(it.url || it.name, it.name, it.user, it.id)}
+            <div class="item-info">
+              <div class="item-title"><span class="item-title-text">${escapeHtml(it.name)}</span>${sevPill}</div>
+              <div class="item-sub">${escapeHtml(it.user || '—')}</div>
+            </div>
+            <button class="btn btn-sm btn-aqua fix-btn">ঠিক করুন</button>
+          </div>
+          <div class="risk-reasons">${lines}</div>
+        </div>
+      `;
+    }).join('');
+    attachFaviconFallbacks(issuesEl);
+    issuesEl.querySelectorAll('[data-fix-id]').forEach(card => {
+      card.querySelector('.fix-btn').addEventListener('click', () => {
+        const id = card.getAttribute('data-fix-id');
+        const it = vault.logins.find(x => x.id === id);
+        if (it) openEditModal(it);
+      });
+    });
+  }
+
+  // ===== ADD / EDIT MODAL =====
+  function updateEditStrength() {
+    const st = H.analyzePasswordStrength($('ed-pass').value || '', $('ed-user').value, $('ed-name').value);
+    const bar = $('ed-strength-bar');
+    bar.style.width = st.score + '%';
+    bar.style.background = st.level === 'bad' ? 'var(--grad-danger)' : st.level === 'warn' ? 'var(--grad-sunset)' : 'var(--grad-mint)';
+  }
+
+  function openEditModal(item) {
+    $('edit-modal-title').textContent = item ? 'লগইন এডিট করুন' : 'নতুন লগইন যোগ করুন';
+    $('ed-id').value = item ? item.id : '';
+    $('ed-name').value = item ? item.name : (activeHost || '');
+    $('ed-url').value = item ? item.url : (activeTab && activeTab.url && /^https?:\/\//i.test(activeTab.url) ? activeTab.url : '');
+    $('ed-user').value = item ? item.user : '';
+    $('ed-pass').value = item ? item.pass : '';
+    $('ed-pass').type = 'password';
+    $('ed-totp').value = item ? (item.totp || '') : '';
+    if ($('ed-note')) $('ed-note').value = item ? (item.note || '') : '';
+    $('ed-fav').checked = item ? Boolean(item.favorite) : false;
+    updateEditStrength();
+    $('edit-modal').hidden = false;
+  }
+
+  // ===== EVENT WIRING =====
+  const TITLES = { vault: 'Vault', passkey: 'Passkey', health: 'Health' };
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentNav = btn.getAttribute('data-tab');
+      $('header-title').textContent = TITLES[currentNav] || 'Vault';
+      $('btn-add').hidden = currentNav !== 'vault';
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.tab-sec').forEach(s => { s.hidden = s.id !== 'tab-' + currentNav; });
+      if (currentNav === 'vault') renderVaultTab();
+      else if (currentNav === 'passkey') renderPasskeyTab();
+      else if (currentNav === 'health') renderHealthTab();
+    });
+  });
+
+  // Theme Toggle (Light Default <-> Dark Mode + synced Palette)
+  async function toggleTheme() {
+    const next = (settings.theme || 'light') === 'dark' ? 'light' : 'dark';
+    settings = await C.saveSettings({ theme: next });
+    applyTheme(next);
+  }
+  if ($('btn-theme')) $('btn-theme').addEventListener('click', toggleTheme);
+  if ($('set-dark-mode')) {
+    $('set-dark-mode').addEventListener('change', async (e) => {
+      const next = e.target.checked ? 'dark' : 'light';
+      settings = await C.saveSettings({ theme: next });
+      applyTheme(next);
+    });
+  }
+
+  // Listen to OMNIKEY outer popup for theme/palette sync & cloud vault refresh
+  window.addEventListener('message', async (e) => {
+    const d = e?.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'VOLTKEY_THEME_SYNC') {
+      applyTheme(d.theme, d.palette);
+    } else if (d.type === 'VOLTKEY_REFRESH_VAULT') {
+      try {
+        session = await C.getSession();
+        if (session && session.key) {
+          vault = await C.loadVault(session.key, session.storageKey);
+          if (currentNav === 'vault') renderVaultTab();
+          else if (currentNav === 'passkey') renderPasskeyTab();
+          else if (currentNav === 'health') renderHealthTab();
+        }
+      } catch (_) {}
+    }
+  });
+
+  // Category Grouping Toggle
+  $('btn-group-toggle').addEventListener('click', async () => {
+    settings = await C.saveSettings({ groupedView: !settings.groupedView });
+    $('btn-group-toggle').classList.toggle('active', Boolean(settings.groupedView));
+    renderVaultTab();
+  });
+
+  // Google Sign-In
+  async function handleGoogleSignIn(btnEl) {
+    btnEl.disabled = true;
+    try {
+      const res = await A.signInWithGoogle();
+      session = await C.getSession();
+      vault = res.vault;
+      showMainApp();
+      if (res.needsDriveApi) {
+        showToast('লগইন সম্পন্ন! সিঙ্কের জন্য Google Drive API চালু করুন', true);
+        $('account-modal').hidden = false;
+      } else {
+        showToast(res.synced ? 'Google লগইন ও ক্লাউড সিঙ্ক সম্পন্ন!' : 'Google লগইন সম্পন্ন!');
+      }
+    } catch (err) {
+      $('oauth-err-text').textContent = 'Google লগইন ত্রুটি: ' + (err.message || err);
+      $('oauth-uri-box').textContent = err.redirectUri || A.getRedirectUri();
+      $('oauth-help').hidden = false;
+      showToast('Google লগইন সম্পন্ন হয়নি', true);
+    } finally {
+      btnEl.disabled = false;
+    }
+  }
+  $('btn-google-login').addEventListener('click', () => handleGoogleSignIn($('btn-google-login')));
+  $('btn-connect-google').addEventListener('click', async () => { $('account-modal').hidden = true; await handleGoogleSignIn($('btn-connect-google')); });
+  $('oauth-uri-box').addEventListener('click', () => copyText($('oauth-uri-box').textContent, 'Redirect URI'));
+
+  $('btn-local-start').addEventListener('click', async () => {
+    const res = await A.signInLocal('My Vault');
+    session = await C.getSession();
+    vault = res.vault;
+    showMainApp();
+    showToast('ভল্ট তৈরি হয়েছে — সব সময় আনলক থাকবে!');
+  });
+
+  $('btn-add').addEventListener('click', () => openEditModal(null));
+  $('btn-popout').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('dropkey/vault.html') }));
+  $('btn-avatar').addEventListener('click', () => { $('account-modal').hidden = false; });
+  $('btn-quick-settings').addEventListener('click', () => { $('account-modal').hidden = false; });
+
+  $('vault-search').addEventListener('input', renderVaultTab);
+  $('type-filter').addEventListener('change', renderVaultTab);
+  $('pk-search').addEventListener('input', renderPasskeyTab);
+
+  // Health filter boxes
+  document.querySelectorAll('.stat-box').forEach(box => {
+    box.addEventListener('click', () => {
+      const f = box.getAttribute('data-hfilter');
+      healthFilter = healthFilter === f ? 'all' : f;
+      renderHealthTab();
+    });
+  });
+  $('health-filter-reset').addEventListener('click', () => { healthFilter = 'all'; renderHealthTab(); });
+
+  $('close-edit-modal').addEventListener('click', () => { $('edit-modal').hidden = true; });
+  $('ed-cancel-btn').addEventListener('click', () => { $('edit-modal').hidden = true; });
+  $('ed-pass').addEventListener('input', updateEditStrength);
+  $('ed-toggle-pw').addEventListener('click', () => { const p = $('ed-pass'); p.type = p.type === 'password' ? 'text' : 'password'; });
+  $('ed-gen-pw').addEventListener('click', () => {
+    const pw = C.generatePassword({ length: settings.defaultGenLength || 20 });
+    $('ed-pass').value = pw; $('ed-pass').type = 'text'; updateEditStrength();
+    copyText(pw, 'নতুন পাসওয়ার্ড', true);
+  });
+  $('ed-save-btn').addEventListener('click', async () => {
+    const id = $('ed-id').value;
+    const name = $('ed-name').value.trim();
+    const url = $('ed-url').value.trim();
+    const user = $('ed-user').value.trim();
+    const pass = $('ed-pass').value;
+    const totp = $('ed-totp').value.trim();
+    const favorite = $('ed-fav').checked;
+    if (!name && !url) return showToast('সাইটের নাম বা URL দিন', true);
+
+    const now = Date.now();
+    const note = $('ed-note') ? $('ed-note').value.trim() : '';
+
+    if (id) {
+      const ex = vault.logins.find(x => x.id === id);
+      if (ex) {
+        const ft = { ...(ex.fieldTimestamps || {}) };
+        const nextName = name || C.extractHost(url);
+        if (ex.name !== nextName) ft.name = now;
+        if (ex.url !== url) ft.url = now;
+        if (ex.user !== user) ft.user = now;
+        const passChanged = ex.pass !== pass;
+        if (passChanged) {
+          if (ex.pass) {
+            ex.history = ex.history || [];
+            ex.history.unshift({ pass: ex.pass, changedAt: now });
+            ex.history = ex.history.slice(0, 5);
+          }
+          ft.pass = now;
+          ex.leakCount = 0;
+        }
+        if ((ex.totp || '') !== totp) ft.totp = now;
+        if ((ex.note || '') !== note) ft.note = now;
+        if (Boolean(ex.favorite) !== favorite) ft.favorite = now;
+
+        const oldPrimary = ex.url;
+        const extraUris = (ex.uris || []).filter(u => u && u !== oldPrimary);
+        ex.name = nextName;
+        ex.url = url;
+        ex.uris = Array.from(new Set([url, ...extraUris].filter(Boolean)));
+        ex.user = user; ex.pass = pass; ex.totp = totp;
+        ex.note = $('ed-note') ? note : (ex.note || '');
+        ex.favorite = favorite;
+        ex.fieldTimestamps = ft;
+        ex.updatedAt = now;
+      }
+    } else {
+      vault.logins.push({
+        id: crypto.randomUUID(), name: name || C.extractHost(url) || 'Untitled',
+        url, uris: url ? [url] : [], androidPackage: '', user, pass, totp, note,
+        favorite, createdAt: now, updatedAt: now,
+        fieldTimestamps: { name: now, url: now, user: now, pass: now, totp: now, note: now, favorite: now },
+        history: []
+      });
+    }
+    await persistVault();
+    $('edit-modal').hidden = true;
+    renderVaultTab(); renderHealthTab();
+    showToast(id ? 'আপডেট হয়েছে!' : 'নতুন লগইন সেভ হয়েছে!');
+  });
+
+  $('btn-scan-leaks').addEventListener('click', async () => {
+    const btn = $('btn-scan-leaks');
+    btn.disabled = true;
+    $('scan-progress-wrap').hidden = false;
+    $('scan-progress-bar').style.width = '8%';
+    try {
+      const { results, errorCount } = await H.scanAllLeaks(vault.logins || [], (done, total) => {
+        $('scan-progress-bar').style.width = (total ? Math.round((done / total) * 100) : 100) + '%';
+      });
+      leakMap = results;
+      let leakedCount = 0;
+      for (const it of vault.logins || []) {
+        const r = results[it.id];
+        if (r && !r.error) it.leakCount = r.pwned ? r.count : 0;
+        if (it.leakCount > 0) leakedCount++;
+      }
+      await persistVault();
+      renderHealthTab();
+      if (errorCount > 0) {
+        showToast(`⚠️ ${errorCount}টি চেক ব্যর্থ (অফলাইন/নেটওয়ার্ক ত্রুটি), লিক: ${leakedCount}`, true);
+      } else {
+        showToast(leakedCount > 0 ? `সতর্কতা: ${leakedCount}টি পাসওয়ার্ড লিক হয়েছে!` : 'স্ক্যান সম্পন্ন — কোনো লিক নেই!', leakedCount > 0);
+      }
+    } catch (err) {
+      showToast('স্ক্যান ত্রুটি: ' + (err.message || err), true);
+    } finally {
+      btn.disabled = false;
+      setTimeout(() => { $('scan-progress-wrap').hidden = true; }, 800);
+    }
+  });
+
+  // Account & Settings Modal
+  $('close-acc-modal').addEventListener('click', () => { $('account-modal').hidden = true; });
+  $('btn-sync-now').addEventListener('click', async () => {
+    const btn = $('btn-sync-now'); btn.disabled = true;
+    try {
+      const res = await runAutoSync(true);
+      if (res && res.synced) showToast('Google Drive সিঙ্ক সম্পন্ন!');
+      else showToast((res && res.error) || 'সিঙ্ক করা যায়নি', true);
+    } finally { btn.disabled = false; }
+  });
+  $('btn-enable-drive-api').addEventListener('click', () => {
+    chrome.tabs.create({ url: 'https://console.cloud.google.com/apis/library/drive.googleapis.com' });
+  });
+  $('btn-open-full-v').addEventListener('click', () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL('dropkey/vault.html') });
+  });
+  $('set-auto-sync').addEventListener('change', async (e) => {
+    settings = await C.saveSettings({ autoCloudSync: e.target.checked });
+    showToast(e.target.checked ? 'অটো ক্লাউড সিঙ্ক চালু' : 'অটো ক্লাউড সিঙ্ক বন্ধ');
+    if (e.target.checked) runAutoSync(false);
+  });
+
+  $('btn-import-csv').addEventListener('click', () => $('hidden-import-input').click());
+  $('hidden-import-input').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = IMP.parseImportFile(file.name, await file.text());
+      if (parsed.encrypted) {
+        const pw = await openMaskedPrompt({ title: 'ব্যাকআপ ডিক্রিপ্ট করুন', sub: 'এনক্রিপ্টেড ব্যাকআপের পাসওয়ার্ড দিন:', placeholder: 'পাসওয়ার্ড' });
+        if (!pw) return;
+        const dec = await C.decryptEncryptedBackup(parsed.raw, pw);
+        const st = IMP.mergeIntoVault(vault, dec);
+        await persistVault(); renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+        $('account-modal').hidden = true;
+        showToast(`ইমপোর্ট: +${st.addedLogins} লগইন, +${st.addedPasskeys} পাসকি`);
+        return;
+      }
+      const st = IMP.mergeIntoVault(vault, parsed);
+      await persistVault(); renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+      $('account-modal').hidden = true;
+      showToast(`${parsed.format}: +${st.addedLogins} নতুন, ${st.updatedLogins} আপডেট!`);
+    } catch (err) { showToast('ইমপোর্ট ব্যর্থ: ' + (err.message || err), true); }
+  });
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  $('btn-export-csv').addEventListener('click', () => { downloadFile(`DropKey-Pro-Passwords-${Date.now()}.csv`, IMP.exportAsCSV(vault), 'text/csv;charset=utf-8'); showToast('CSV ডাউনলোড হয়েছে'); });
+  $('btn-export-json').addEventListener('click', () => {
+    if (!confirm('সতর্কতা: এই JSON ফাইলে আপনার সব পাসওয়ার্ড ও পাসকি প্রাইভেট কী অ-এনক্রিপ্টেড (Plaintext) অবস্থায় থাকবে। এনক্রিপ্টেড ব্যাকআপের জন্য ফুল ড্যাশবোর্ডের Mobile Backup ব্যবহার করুন। তবুও ডাউনলোড করবেন?')) return;
+    downloadFile(`DropKey-Pro-Vault-${Date.now()}.json`, JSON.stringify(vault, null, 2), 'application/json');
+    showToast('JSON ডাউনলোড হয়েছে');
+  });
+
+  // Default Browser Password Manager Toggle (Bitwarden-style!)
+  $('set-default-pm').addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    chrome.runtime.sendMessage({ t: 'set_default_pm', enabled }, (res) => {
+      if (!res || !res.ok) {
+        e.target.checked = !enabled;
+        return showToast('ব্রাউজার পলিসির কারণে পরিবর্তন করা যায়নি', true);
+      }
+      settings.defaultPasswordManager = enabled;
+      showToast(enabled ? 'ডিফল্ট পাসওয়ার্ড ম্যানেজার হিসেবে সেট হয়েছে!' : 'ব্রাউজার ডিফল্ট ফিরিয়ে আনা হয়েছে');
+    });
+  });
+  $('set-smart-autofill').addEventListener('change', async (e) => { settings = await C.saveSettings({ smartAutoFill: e.target.checked }); showToast(e.target.checked ? 'স্মার্ট অটো-ফিল চালু' : 'বন্ধ'); });
+  $('set-passkey').addEventListener('change', async (e) => { settings = await C.saveSettings({ passkeyIntercept: e.target.checked }); showToast(e.target.checked ? 'পাসকি সিস্টেম চালু' : 'বন্ধ'); });
+  $('set-pk-pin-req').addEventListener('change', async (e) => {
+    const wantEnable = e.target.checked;
+    if (!wantEnable) {
+      const oldPin = await openMaskedPrompt({ title: 'বর্তমান PIN দিন', sub: 'পাসকি PIN লক বন্ধ করতে বর্তমান PIN যাচাই করুন:', placeholder: 'বর্তমান PIN' });
+      if (!oldPin || !(await C.verifyPasskeyPin(oldPin))) { e.target.checked = true; return showToast('ভুল PIN!', true); }
+    }
+    settings = await C.saveSettings({ passkeyPinRequired: wantEnable });
+    showToast(wantEnable ? 'পাসকি PIN লক চালু' : 'পাসকি PIN লক বন্ধ');
+  });
+  $('set-pk-pin').addEventListener('change', async (e) => {
+    const val = (e.target.value || '').trim();
+    e.target.value = '';
+    if (!val) return;
+    if (val.length < 4 || val.length > 12) return showToast('৪ থেকে ১২ অক্ষরের PIN দিন', true);
+    const oldPin = await openMaskedPrompt({ title: 'বর্তমান PIN যাচাই', sub: 'নতুন PIN সেট করতে আগের PIN দিন:', placeholder: 'বর্তমান PIN' });
+    if (!oldPin || !(await C.verifyPasskeyPin(oldPin))) return showToast('বর্তমান PIN মেলেনি!', true);
+    settings = await C.setPasskeyPin(val);
+    showToast('পাসকি PIN নিরাপদে আপডেট হয়েছে!');
+  });
+  if ($('set-remote-fav')) {
+    $('set-remote-fav').addEventListener('change', async (e) => {
+      settings = await C.saveSettings({ remoteFavicons: e.target.checked });
+      renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+      showToast(e.target.checked ? 'রিমোট আইকন চালু' : 'প্রাইভেট লোকাল আইকন চালু');
+    });
+  }
+  $('set-autosave').addEventListener('change', async (e) => { settings = await C.saveSettings({ autoSavePrompt: e.target.checked }); showToast(e.target.checked ? 'অটো-সেভ চালু' : 'বন্ধ'); });
+
+  $('btn-sign-out').addEventListener('click', async () => {
+    await A.signOut(); session = null; vault = null;
+    $('account-modal').hidden = true; $('main-view').hidden = true; $('login-view').hidden = false;
+    showToast('সাইন আউট হয়েছে');
+  });
+
+
+  let inspectedPk = null;
+  function openPasskeyInspector(pk) {
+    inspectedPk = pk;
+    const created = pk.createdAt ? new Date(pk.createdAt).toLocaleString('bn-BD') : '—';
+    const lastUsed = pk.lastUsedAt ? new Date(pk.lastUsedAt).toLocaleString('bn-BD') : '—';
+    $('pk-detail-body').innerHTML = `
+      <div class="drop-card" style="padding:11px 12px;margin-bottom:10px;display:flex;align-items:center;gap:10px;">
+        ${siteIconHtml('https://' + pk.rpId, pk.rpId, pk.userName, pk.id)}
+        <div class="item-info">
+          <div class="item-title">${escapeHtml(pk.rpName || pk.rpId)}</div>
+          <div class="item-sub">${escapeHtml(pk.userName || pk.userDisplayName || 'Account')}</div>
+        </div>
+        <span class="badge-passkey">${escapeHtml(pk.keyType || 'ES256')}</span>
+      </div>
+      <div class="toggle-row"><span>ডোমেইন (RP ID)</span><strong>${escapeHtml(pk.rpId)}</strong></div>
+      <div class="toggle-row"><span>ব্যবহার সংখ্যা (Use Count)</span><strong>${pk.useCount ?? pk.signCount ?? 0}x</strong></div>
+      <div class="toggle-row"><span>সিঙ্ক স্ট্যাটাস</span><span class="pill mint">Synced • Mobile Ready</span></div>
+      <div class="toggle-row"><span>তৈরি হয়েছে</span><span>${escapeHtml(created)}</span></div>
+      <div class="toggle-row"><span>সর্বশেষ ব্যবহার</span><span>${escapeHtml(lastUsed)}</span></div>
+    `;
+    attachFaviconFallbacks($('pk-detail-body'));
+    $('pk-detail-modal').hidden = false;
+  }
+
+  $('close-pk-modal').addEventListener('click', () => { $('pk-detail-modal').hidden = true; });
+  $('pk-open-site').addEventListener('click', () => {
+    if (inspectedPk && inspectedPk.rpId) chrome.tabs.create({ url: 'https://' + inspectedPk.rpId });
+  });
+  $('pk-export-one').addEventListener('click', async () => {
+    if (!inspectedPk) return;
+    if (!confirm('সতর্কতা: পাসকি JSON ফাইলে প্রাইভেট কী plaintext অবস্থায় থাকবে। ডাউনলোড করতে চান?')) return;
+    if (settings.passkeyPinRequired !== false) {
+      const pin = await openMaskedPrompt({ title: 'পাসকি PIN যাচাই', sub: 'প্রাইভেট কী এক্সপোর্ট করতে আপনার Passkey PIN দিন:', placeholder: 'PIN' });
+      if (!pin || !(await C.verifyPasskeyPin(pin))) return showToast('ভুল PIN — এক্সপোর্ট বাতিল', true);
+    }
+    downloadFile(`DropKey-Passkey-${inspectedPk.rpId}.json`, JSON.stringify(inspectedPk, null, 2), 'application/json');
+    showToast('পাসকি JSON ডাউনলোড হয়েছে');
+  });
+  $('pk-del-one').addEventListener('click', async () => {
+    if (!inspectedPk) return;
+    vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[inspectedPk.id] = Date.now();
+    vault.passkeys = vault.passkeys.filter(x => x.id !== inspectedPk.id);
+    await persistVault();
+    $('pk-detail-modal').hidden = true;
+    renderVaultTab(); renderPasskeyTab();
+    showToast('পাসকি ডিলিট হয়েছে');
+  });
+
+  $('btn-clean-dups').addEventListener('click', async () => {
+    const preview = H.findExactDuplicates(vault.logins || []);
+    if (!preview.length) return;
+    if (!confirm(`${preview.length}টি ডুপ্লিকেট অ্যাকাউন্ট মার্জ করে ক্লিন করবেন? (সব 2FA/নোট/ফেভারিট অক্ষত থাকবে)`)) return;
+    const removed = H.mergeAndCleanDuplicates(vault);
+    await persistVault();
+    renderVaultTab(); renderHealthTab();
+    showToast(`${removed.length}টি ডুপ্লিকেট নিরাপদে মার্জ ও ক্লিন হয়েছে!`);
+  });
+
+  // Keyboard shortcuts: '/' focuses search, 'Esc' closes any open modal/menu
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeContextMenu();
+      $('edit-modal').hidden = true;
+      $('account-modal').hidden = true;
+      $('pk-detail-modal').hidden = true;
+    } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && currentNav === 'vault') {
+      e.preventDefault();
+      $('vault-search').focus();
+    }
+  });
+
+
+  function openMaskedPrompt({ title, sub, placeholder = 'পাসওয়ার্ড', requireConfirm = false, minLength = 1 }) {
+    return new Promise((resolve) => {
+      $('pwp-title').textContent = title || 'পাসওয়ার্ড দিন';
+      $('pwp-sub').textContent = sub || '';
+      $('pwp-input').value = '';
+      $('pwp-input').placeholder = placeholder;
+      $('pwp-confirm').value = '';
+      $('pwp-confirm').hidden = !requireConfirm;
+      $('pwp-err').textContent = '';
+      $('pw-prompt-modal').hidden = false;
+      setTimeout(() => $('pwp-input').focus(), 40);
+
+      const cleanup = (val) => {
+        $('pw-prompt-modal').hidden = true;
+        $('pwp-ok').onclick = null;
+        $('pwp-cancel').onclick = null;
+        $('pwp-close').onclick = null;
+        resolve(val);
+      };
+      $('pwp-ok').onclick = () => {
+        const v = $('pwp-input').value;
+        if (v.length < minLength) { $('pwp-err').textContent = `কমপক্ষে ${minLength} অক্ষর দিন`; return; }
+        if (requireConfirm && v !== $('pwp-confirm').value) { $('pwp-err').textContent = 'দুটি পাসওয়ার্ড মেলেনি'; return; }
+        cleanup(v);
+      };
+      $('pwp-cancel').onclick = () => cleanup(null);
+      $('pwp-close').onclick = () => cleanup(null);
+    });
+  }
+
+  $('btn-mp-unlock').addEventListener('click', async () => {
+    const pw = $('mp-unlock-input').value;
+    if (!pw) return;
+    try {
+      const res = await C.unlockWithMasterPassword(pw);
+      session = await C.getSession();
+      vault = res.vault;
+      $('mp-unlock-view').hidden = true;
+      $('mp-unlock-input').value = '';
+      showMainApp();
+      showToast('ভল্ট আনলক হয়েছে!');
+    } catch (_) {
+      $('mp-unlock-err').textContent = 'ভুল মাস্টার পাসওয়ার্ড!';
+    }
+  });
+  $('mp-unlock-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-mp-unlock').click(); });
+
+  $('btn-lock-vault').addEventListener('click', async () => {
+    await C.lockVaultNow();
+    session = null; vault = null;
+    $('main-view').hidden = true;
+    $('mp-unlock-view').hidden = false;
+    try { window.dispatchEvent(new CustomEvent('dk-vault-locked')); } catch (_) {}
+    setTimeout(() => $('mp-unlock-input').focus(), 40);
+  });
+
+  $('btn-setup-mp').addEventListener('click', async () => {
+    const mp = await openMaskedPrompt({
+      title: 'মাস্টার পাসওয়ার্ড সেট করুন',
+      sub: 'PBKDF2-310k দিয়ে ভল্ট লক হবে এবং কী শুধু RAM সেশনে থাকবে (কমপক্ষে ৮ অক্ষর):',
+      placeholder: 'শক্তিশালী মাস্টার পাসওয়ার্ড',
+      requireConfirm: true,
+      minLength: 8
+    });
+    if (!mp) return;
+    try {
+      await C.enableMasterPassword(mp, session);
+      session = await C.getSession();
+      $('btn-lock-vault').hidden = false;
+      $('btn-setup-mp').textContent = 'চালু আছে';
+      showToast('মাস্টার পাসওয়ার্ড লক সক্রিয় হয়েছে!');
+    } catch (err) { showToast(err.message || 'ব্যর্থ', true); }
+  });
+
+  init();
+})();

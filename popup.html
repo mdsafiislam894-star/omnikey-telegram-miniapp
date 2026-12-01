@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OMNIKEY — Vault, 2FA, Mail & Auto Fill</title>
+  <script src="js/boot.js"></script>
+  <script src="js/imgtool-core.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/premium.css">
+  <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/luxe.css">
+</head>
+<body>
+  <!-- App PIN Lock -->
+  <div id="lock" class="lock hidden">
+    <div class="lock-box">
+      <img class="lock-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="76" height="76">
+      <h2>OMNIKEY</h2>
+      <p id="lockMsg">PIN দিন</p>
+      <input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••">
+      <button id="lockBtn" class="btn primary block">আনলক</button>
+    </div>
+  </div>
+
+  <!-- Premium Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="38" height="38" style="object-fit:cover">
+      <div class="brand-text">
+        <span class="brand-name">OMNIKEY</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="palBtn" class="icon-btn" title="কমান্ড প্যালেট (Ctrl+K)" aria-label="কমান্ড প্যালেট">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+      </button>
+      <button id="sideBtn" class="icon-btn" title="সাইড প্যানেলে খুলুন" aria-label="সাইড প্যানেল">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M14.5 4.5v15"/></svg>
+      </button>
+      <button id="paletteBtn" class="icon-btn" title="অ্যাপিয়ারেন্স — থিম ও ডার্ক/লাইট" aria-label="প্যালেট">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="fill" cx="9" cy="10" r="1.2"/><circle class="fill" cx="13" cy="8.5" r="1.2"/><circle class="fill" cx="15.5" cy="12" r="1.2"/><circle class="fill" cx="11.5" cy="15.5" r="1.4"/></svg>
+      </button>
+      <button id="themeBtn" class="icon-btn" title="ডার্ক/লাইট মোড" aria-label="থিম"></button>
+      <button id="syncBtn" class="icon-btn" title="Google ব্যাকআপ ও সিঙ্ক" aria-label="সিঙ্ক">
+        <span id="syncIcon"></span><span id="syncDot" class="dot off"></span>
+      </button>
+      <button id="menuBtn" class="icon-btn" title="মেনু" aria-label="মেনু">
+        <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="5.5" r="1.4"/><circle class="fill" cx="12" cy="12" r="1.4"/><circle class="fill" cx="12" cy="18.5" r="1.4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: Authenticator Pro -->
+  <section id="authView" class="view">
+    <div class="searchbar">
+      <input id="search" type="search" placeholder="খুঁজুন (নাম, ইমেইল, গ্রুপ)…  ( / )" autocomplete="off">
+      <select id="sort" title="সাজান">
+        <option value="manual">ম্যানুয়াল</option>
+        <option value="issuer">A–Z</option>
+        <option value="recent">নতুন</option>
+      </select>
+    </div>
+
+    <div id="nxQuickStrip" class="nx-qstrip">
+      <button type="button" id="qTabQr" class="nx-qpill" title="বর্তমান ট্যাবের QR ১-ক্লিকে স্ক্যান"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/></svg>স্ক্রিন QR</button>
+      <button type="button" id="qRecVault" class="nx-qpill" title="সব অ্যাকাউন্টের রিকভারি কোড"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.6"/><path d="M10.6 12.4L19 4M16 7l3 3M13.5 9.5l2 2"/></svg>রিকভারি</button>
+      <button type="button" id="qPassGen" class="nx-qpill" title="শক্তিশালী পাসওয়ার্ড তৈরি"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.2 13.2h5.6l-1 8 8.2-10.4h-5.6z"/></svg>পাসওয়ার্ড</button>
+      <button type="button" id="qQuickAdd" class="nx-qpill primary" title="যেকোনো 2FA কী যোগ করুন"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>কী যোগ</button>
+    </div>
+
+    <nav id="groups" class="chips"></nav>
+    <div id="siteBar" class="site-bar hidden"></div>
+
+    <div id="reorderBar" class="reorder-bar hidden">
+      <span class="reorder-hint"><svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5"/></svg>উপরে / নিচে বাটন চেপে অ্যাকাউন্ট সাজান</span>
+      <button id="reorderDoneBtn" class="btn primary sm">সম্পন্ন</button>
+    </div>
+
+    <main id="list" class="list"></main>
+
+    <div id="empty" class="empty hidden">
+      <img class="empty-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="80" height="80">
+      <h3>কোনো অ্যাকাউন্ট নেই</h3>
+      <p>নিচের <b>+</b> চেপে বর্তমান ট্যাবের QR স্ক্যান করুন অথবা Google Authenticator থেকে ইমপোর্ট করুন।</p>
+    </div>
+
+    <button id="fab" class="fab" title="অ্যাকাউন্ট যোগ করুন" aria-label="অ্যাকাউন্ট যোগ করুন">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </section>
+
+  <!-- VIEW 2: Temp Mail Live Masked Inbox -->
+  <section id="mailView" class="view hidden"></section>
+
+  <!-- VIEW 3: Safi Auto-Fill Assistant -->
+  <section id="autofillView" class="view hidden"></section>
+
+  <!-- VIEW 4: DropKey Pro (Password & Passkey Vault) -->
+  <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html" title="OMNIKEY Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
+
+  <!-- Water-Drop Dock Navigation -->
+  <nav class="dock" id="dock" aria-label="প্রধান নেভিগেশন">
+    <svg class="goo-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id="goo" x="-20%" y="-60%" width="140%" height="220%" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur"/>
+          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
+        </filter>
+      </defs>
+    </svg>
+    <div class="dock-liquid" aria-hidden="true">
+      <span class="drop drop-main" id="dropMain"></span>
+      <span class="drop drop-trail" id="dropTrail"></span>
+    </div>
+    <div class="dock-sheen" aria-hidden="true"></div>
+
+    <button id="tabVault" class="dock-btn" data-tab="vault" aria-label="Vault">
+      <svg class="dock-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.8"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.4"/></svg>
+      <span class="dock-label">Vault</span>
+    </button>
+    <button id="tabAuth" class="dock-btn active" data-tab="auth" aria-label="2FA">
+      <svg class="dock-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.2 2.8v5.6c0 4.5-3 7.9-7.2 9.8-4.2-1.9-7.2-5.3-7.2-9.8V5.8z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg>
+      <span class="dock-label">2FA</span>
+    </button>
+    <button id="tabMail" class="dock-btn" data-tab="mail" aria-label="Mail">
+      <svg class="dock-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="5.2" width="17.6" height="13.6" rx="3.4"/><path d="M4.4 7.6l7.6 5.6 7.6-5.6"/></svg>
+      <span class="dock-label">Mail</span>
+    </button>
+    <button id="tabAutofill" class="dock-btn" data-tab="autofill" aria-label="Auto Fill">
+      <svg class="dock-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.2 13.2h5.6l-1 8 8.2-10.4h-5.6z"/></svg>
+      <span class="dock-label">Auto Fill</span>
+    </button>
+  </nav>
+
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+/* DropKey Vault ← OMNIKEY Theme Atlas (css/themes.css) — শুধু রং/সারফেস ম্যাপিং */
+:root:root:root {
+  --bg-page: var(--t-bg);
+  --surface: color-mix(in srgb, var(--t-base) var(--t-sa1), transparent);
+  --surface-solid: var(--t-sheet);
+  --surface-hover: color-mix(in srgb, var(--t-accent) 12%, color-mix(in srgb, var(--t-base) var(--t-sa3), transparent));
+  --surface-subtle: color-mix(in srgb, var(--t-base) var(--t-sa1), transparent);
+  --header-bg: color-mix(in srgb, var(--t-bg) 70%, transparent);
+  --nav-bg: color-mix(in srgb, var(--t-sheet) 82%, transparent);
+  --border: color-mix(in srgb, var(--t-text) var(--t-ba1), transparent);
+  --border-soft: color-mix(in srgb, var(--t-text) var(--t-ba1), transparent);
+  --border-strong: color-mix(in srgb, var(--t-accent) 55%, transparent);
+  --text: var(--t-text); --muted: var(--t-muted); --dim: color-mix(in srgb, var(--t-muted) 75%, transparent);
+  --input-bg: color-mix(in srgb, var(--t-base) var(--t-sa2), transparent);
+  --input-border: color-mix(in srgb, var(--t-text) var(--t-ba2), transparent);
+  --accent: var(--t-accent); --accent-2: var(--t-g2);
+  --accent-soft: color-mix(in srgb, var(--t-accent) 15%, transparent);
+  --accent-glow: color-mix(in srgb, var(--t-accent) 40%, transparent);
+  --grad-drop: linear-gradient(140deg, var(--t-g1), var(--t-g2));
+  --grad-aqua: linear-gradient(140deg, var(--t-g1), var(--t-g2));
+  --glass-hi: inset 0 1px 0 var(--t-hi);
+  --shadow-card: 0 10px 26px -14px var(--t-sh), var(--glass-hi);
+  --shadow-hover: 0 16px 34px -14px var(--accent-glow), var(--glass-hi);
+  --shadow-btn: 0 10px 22px -8px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,.4);
+  --shadow-menu: 0 26px 56px -12px var(--t-sh), var(--glass-hi);
+  --orb-opacity: .28;
+}
+body { background: var(--bg-page) !important; color: var(--text); }
+html.vk-embed body { background: transparent !important; }
+.liquid-bg, [data-theme="dark"] .liquid-bg {
+  background:
+    radial-gradient(420px 260px at 8% -6%, var(--t-aur1), transparent 70%),
+    radial-gradient(380px 260px at 100% 100%, var(--t-aur2), transparent 70%) !important;
+}
+.orb-1 { background: radial-gradient(circle, var(--t-g1), transparent 70%); }
+.orb-2 { background: radial-gradient(circle, var(--t-g2), transparent 70%); }
+.orb-3 { background: radial-gradient(circle, var(--t-accent), transparent 70%); }
+.drop-card::before { background: linear-gradient(160deg, color-mix(in srgb, var(--t-text) 12%, transparent), transparent 38%); }
+.drop-emblem { box-shadow: 0 12px 24px var(--accent-glow), inset 0 -6px 12px rgba(0,0,0,.25), inset 0 3px 8px rgba(255,255,255,.5); border-color: rgba(255,255,255,.5); }
+[data-theme="light"] .modal-sheet, [data-theme="dark"] .modal-sheet { background: linear-gradient(170deg, color-mix(in srgb, var(--t-sheet) 92%, var(--t-text) 4%), var(--t-sheet)); }
+[data-theme="dark"] .type-select option, .type-select option { color: var(--t-text); background: var(--t-sheet); }
+[data-theme="dark"] .ctx-menu { background: var(--t-sheet); }
+.btn:not(.btn-glass):not(.btn-danger):not(.btn-mint), .cat-count { color: var(--t-on); }
+.btn-aqua, .btn-mint { color: var(--t-on); }
+.google-btn { background: #fff; }

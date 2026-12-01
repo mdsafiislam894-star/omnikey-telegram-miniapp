@@ -1,0 +1,21 @@
+/* Safi প্রোফাইল পেজ ← OMNIKEY Theme Atlas */
+:root:root:root {
+  --ink: var(--t-bg); --surface: var(--t-sheet);
+  --surface2: color-mix(in srgb, var(--t-sheet) 88%, var(--t-text) 8%);
+  --line: color-mix(in srgb, var(--t-text) var(--t-ba1), transparent);
+  --line-strong: color-mix(in srgb, var(--t-text) var(--t-ba2), transparent);
+  --text: var(--t-text); --muted: var(--t-muted);
+  --brass: var(--t-accent); --brass-hi: var(--t-g1);
+  --jade: var(--t-ok); --rose: var(--t-danger);
+}
+body { background: radial-gradient(520px 320px at -5% -8%, var(--t-aur1), transparent 68%), radial-gradient(460px 300px at 108% 104%, var(--t-aur2), transparent 70%), var(--ink); }
+.btn.primary, .btn.primary:hover { background: linear-gradient(135deg, var(--t-g1), var(--t-g2)); color: var(--t-on); }
+input[type=text], input[type=search], input[type=url], input[type=date], input:not([type]), select, textarea { background: color-mix(in srgb, var(--t-bg) 70%, var(--t-sheet)); }
+.seal b { color: var(--text); }
+.badge { color: var(--t-accent); border-color: color-mix(in srgb, var(--t-accent) 50%, transparent); }
+.stat strong { color: var(--t-accent); }
+.bar { background: linear-gradient(180deg, var(--t-bg) 70%, transparent); }
+.btn { background: color-mix(in srgb, var(--t-text) 6%, transparent); }
+.btn.danger { color: var(--t-danger); }
+.switch input:checked { background: var(--t-accent); }
+.switch input:checked::after { background: var(--t-on); }

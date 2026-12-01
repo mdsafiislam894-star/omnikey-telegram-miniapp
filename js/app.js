@@ -1,0 +1,851 @@
+import { $, esc, toast, formatCode, copyText, attachPasswordEyes, setSensitiveCopyHook } from './ui.js';
+import { generateCode, secondsLeft } from './otp.js';
+import { loadVault, saveVault, updateAccount, moveAccountOrder, mergeVaults } from './store.js';
+import { APP_VERSION } from './config.js';
+import * as drive from './drive-ext.js';
+import * as sync from './sync.js';
+import { openAddMenu, openManual, parseTextAccounts, openImportPreview } from './dialogs-add.js';
+import { captureTabQr, launchScreenQrSnipper } from './scanner-ext.js';
+import { openEdit, openRecoveryCodes, openAllRecoveryOverview } from './dialogs-manage.js';
+import { openPasswordGenerator } from './passgen.js';
+import { openMenu, openSync, openSecurity } from './dialogs-settings.js';
+import { createTempMailController } from './tempmail.js';
+import { createAutoFillController } from './autofill-hub.js';
+import { autofillOtpInActiveTab } from './autofill.js';
+import { ICONS, ic } from './icons.js';
+import { getActiveHost, siteScore, sevenColor } from './site.js';
+import { openPalette } from './palette.js';
+import { armClipboardClear, startIdleLock, openAudit } from './guard.js';
+import { openDocsTool, attachToActiveTab } from './docs-tool.js';
+import { openProfiles } from './profiles.js';
+import { THEMES, PALETTE_IDS, openAppearance } from './appearance.js';
+
+// ---------- state ----------
+let vault = loadVault();
+const PALETTE_ORDER = PALETTE_IDS;
+const PALETTE_LABELS = Object.fromEntries(THEMES.map((t) => [t.id, t.name]));
+const SETTINGS_KEY = 'authpro.settings.v1';
+const settings = {
+  theme: 'auto',
+  palette: 'claude',
+  hideCodes: false,
+  autoCopy: true,
+  showNextCode: true,
+  pinHash: '',
+  sort: 'manual',
+  group: '',
+  activeTab: 'auth',
+  clipClear: true,
+  autoLockMin: 5,
+  siteAware: true,
+  ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
+};
+let query = '';
+let reorderMode = false;
+let activeHost = '';
+const revealed = new Map();
+
+function resolvedTheme() {
+  return settings.theme === 'auto'
+    ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+    : settings.theme;
+}
+
+function resolvedPalette() {
+  return PALETTE_ORDER.includes(settings.palette) ? settings.palette : 'claude';
+}
+
+function syncAuthLockStorage({ unlocked = null } = {}) {
+  try {
+    if (globalThis.chrome?.storage?.local) {
+      chrome.storage.local.set({ authproPinEnabled: Boolean(settings.pinHash) });
+    }
+    if (unlocked !== null && globalThis.chrome?.storage?.session) {
+      chrome.storage.session.set({
+        authproUnlocked: Boolean(unlocked),
+        authproLastActiveAt: unlocked ? Date.now() : 0,
+      });
+    }
+  } catch {}
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  applyTheme();
+  attachPasswordEyes(document);
+  try { if (globalThis.chrome?.storage?.local) chrome.storage.local.set({ authproSettings: settings }); } catch {}
+  syncAuthLockStorage({ unlocked: settings.pinHash ? undefined : true });
+  render();
+}
+
+function applyTheme() {
+  const t = resolvedTheme();
+  const p = resolvedPalette();
+  document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.palette = p;
+  try { localStorage.setItem('voltkeyThemePrefs', JSON.stringify({ theme: t, palette: p })); } catch {}
+  try { if (globalThis.chrome?.storage?.local) chrome.storage.local.set({ omnikeyThemePrefs: { theme: t, palette: p } }); } catch {}
+  const tb = $('#themeBtn');
+  if (tb) {
+    tb.innerHTML = t === 'light' ? ICONS.moon : ICONS.sun;
+    tb.title = t === 'light' ? 'ডার্ক মোড' : 'লাইট মোড';
+  }
+  const pb = $('#paletteBtn');
+  if (pb) pb.title = `অ্যাপিয়ারেন্স: ${PALETTE_LABELS[p] || p}`;
+  try {
+    $('#dropkeyFrame')?.contentWindow?.postMessage({ type: 'VOLTKEY_THEME_SYNC', theme: t, palette: p }, location.origin);
+  } catch {}
+}
+
+async function hashPin(pin) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('authpro:' + pin));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- sync ----------
+function refreshSyncDot(state) {
+  const dot = $('#syncDot');
+  const user = drive.getUser();
+  const signedIn = !!user && !!sync.getPassphrase();
+  dot.className = 'dot ' + (state || (signedIn ? 'on' : 'off'));
+  const iconEl = $('#syncIcon');
+  if (iconEl) {
+    iconEl.innerHTML = user?.picture ? `<img class="user-pic" src="${esc(user.picture)}" alt="">` : ICONS.cloud;
+  }
+}
+
+
+async function syncMailClientIdWithVault() {
+  if (!globalThis.chrome?.storage?.local) return;
+  const st = await new Promise((r) => chrome.storage.local.get(['clientId'], (d) => r(d || {})));
+  vault.meta = vault.meta || {};
+  if (vault.meta.mailClientId && vault.meta.mailClientId !== st.clientId) {
+    // Cloud vault has a canonical Temp Mail Client ID -> adopt it across all browsers!
+    await new Promise((r) => chrome.storage.local.set({ clientId: vault.meta.mailClientId, activeAddr: '', activeAddrId: '' }, r));
+    chrome.runtime?.sendMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: vault.meta.mailClientId }).catch?.(() => {});
+  } else if (st.clientId && !vault.meta.mailClientId) {
+    vault.meta.mailClientId = st.clientId;
+    saveVault(vault);
+  }
+}
+
+async function hydrateVaultFromLocalStore() {
+  if (!globalThis.chrome?.storage?.local) return;
+  try {
+    const res = await chrome.storage.local.get(['authproVault']);
+    const stored = res?.authproVault;
+    if (stored && Array.isArray(stored.accounts)) {
+      if (!vault.accounts.length || stored.accounts.length > vault.accounts.length || Number(stored.updatedAt || 0) > Number(vault.updatedAt || 0)) {
+        vault = mergeVaults(vault, stored);
+        saveVault(vault);
+        await syncMailClientIdWithVault();
+        render();
+      }
+    } else if (vault.accounts.length > 0) {
+      await chrome.storage.local.set({ authproVault: vault });
+    }
+  } catch {}
+}
+
+async function adoptDropKeyGoogleSession() {
+  try { await sync.hydratePassphraseFromStorage?.(); } catch {}
+  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  if (drive.getUser()) {
+    if (!drive.hasValidToken()) {
+      try {
+        await drive.signIn(false);
+      } catch {
+        if (online) {
+          drive.clearLocalSessionOnly?.();
+          refreshSyncDot('err');
+          return false;
+        }
+      }
+    }
+    refreshSyncDot();
+    return true;
+  }
+  if (!globalThis.chrome?.storage?.local) return false;
+  try {
+    const res = await chrome.storage.local.get(['vkBgDriveSession_v1', 'dropkey_google_token_v8', 'omOauthNeedsReauth_v1']);
+    if (res?.omOauthNeedsReauth_v1) {
+      drive.clearLocalSessionOnly?.();
+      refreshSyncDot('err');
+      return false;
+    }
+    const bg = res?.vkBgDriveSession_v1;
+    if (bg?.email) {
+      drive.adoptExternalSession({ ...bg, token: bg.token || 'pending', expiresAt: bg.expiresAt || 0 });
+      if (!drive.hasValidToken()) {
+        try {
+          await drive.signIn(false);
+        } catch {
+          if (online) {
+            drive.clearLocalSessionOnly?.();
+            refreshSyncDot('err');
+            return false;
+          }
+        }
+      }
+      refreshSyncDot();
+      return true;
+    }
+    const dkTok = res?.dropkey_google_token_v8;
+    if (dkTok?.accessToken && (!dkTok.expiresAt || Date.now() < dkTok.expiresAt - 60000)) {
+      const info = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${dkTok.accessToken}` },
+      }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (info?.email) {
+        drive.adoptExternalSession({
+          token: dkTok.accessToken,
+          expiresAt: dkTok.expiresAt,
+          sub: info.sub || info.email,
+          email: info.email,
+          name: info.name,
+          picture: info.picture,
+        });
+        refreshSyncDot();
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+async function ensureAndSyncDropKeyForGoogleUser(user, interactive = false) {
+  if (!user || !user.email) return null;
+  try {
+    if (!globalThis.DropKeyPSL) await import('../dropkey/psl.js');
+    if (!globalThis.DropKeyCrypto) await import('../dropkey/crypto.js');
+    if (!globalThis.DropKeyAuth) await import('../dropkey/auth.js');
+    const C = globalThis.DropKeyCrypto;
+    const A = globalThis.DropKeyAuth;
+    if (!C || !A) return null;
+    const token = (drive.hasValidToken() ? drive.getAccessToken() : '') || await A.getValidAccessToken(false, user.email);
+    const dkAcc = {
+      provider: 'google',
+      sub: user.sub || user.email,
+      email: user.email,
+      name: user.name || user.email.split('@')[0],
+      picture: user.picture || '',
+    };
+    const prevSess = await C.getSession();
+    let localMigrate = null;
+    if (prevSess && prevSess.account && prevSess.account.provider === 'local') {
+      try { localMigrate = await C.loadVault(prevSess.key, prevSess.storageKey); } catch {}
+    }
+    const { vault: dkVault, key, salt, storageKey } = await C.initAccountVault(dkAcc, { migrateFromVault: localMigrate });
+    if (token) {
+      await A.syncWithGoogleDrive(token, dkVault, key, salt, { interactive, email: dkAcc.email, storageKey });
+    }
+    try { $('#dropkeyFrame')?.contentWindow?.postMessage({ type: 'VOLTKEY_REFRESH_VAULT' }, location.origin); } catch {}
+    return true;
+  } catch {
+    return null;
+  }
+}
+
+let inflightSyncPromise = null;
+async function doSync(manual = false) {
+  if (inflightSyncPromise) return inflightSyncPromise;
+  inflightSyncPromise = (async () => {
+    const user = drive.getUser();
+    if (!user || !sync.getPassphrase()) return;
+    if (!manual) {
+      const lastAuto = Number(localStorage.getItem('vkLastAutoSyncAt') || 0);
+      if (Date.now() - lastAuto < 180000) return;
+      localStorage.setItem('vkLastAutoSyncAt', String(Date.now()));
+    }
+    refreshSyncDot('busy');
+    try {
+      await ensureAndSyncDropKeyForGoogleUser(user, false);
+      const restoredPre = !vault.accounts.length;
+      if (restoredPre) {
+        await sync.syncUnifiedNow(ctx, { restoreTempMailClientId: true });
+      }
+      const r = await sync.syncNow(vault);
+      vault = r.vault;
+      if (!restoredPre || r.status !== 'unchanged') {
+        await sync.syncUnifiedNow(ctx, { restoreTempMailClientId: true });
+      }
+      await syncMailClientIdWithVault();
+      render();
+      refreshSyncDot();
+      if (currentTab === 'autofill') autofillController.activate();
+      try { $('#dropkeyFrame')?.contentWindow?.postMessage({ type: 'VOLTKEY_REFRESH_VAULT' }, location.origin); } catch {}
+      if (manual) toast(r.status === 'unchanged' ? '2FA, Vault ও Auto Fill সব আপ-টু-ডেট ✅' : 'সব তথ্য সিঙ্ক সম্পন্ন ✅');
+      else if (r.status === 'merged') toast('অন্য ডিভাইস থেকে পরিবর্তন সিঙ্ক হয়েছে ☁️');
+    } catch (e) {
+      refreshSyncDot('err');
+      if (manual) toast('সিঙ্ক ব্যর্থ: ' + e.message);
+    }
+  })().finally(() => { inflightSyncPromise = null; });
+  return inflightSyncPromise;
+}
+
+function commit() {
+  saveVault(vault);
+  render();
+  sync.scheduleSync(() => vault, async (r) => { vault = r.vault; await syncMailClientIdWithVault(); render(); refreshSyncDot(); },
+    (e) => { refreshSyncDot('err'); toast('অটো-ব্যাকআপ ব্যর্থ: ' + e.message); });
+}
+
+function startReorder() {
+  if (vault.accounts.length < 2) return toast('কমপক্ষে ২টি অ্যাকাউন্ট দরকার');
+  settings.sort = 'manual';
+  settings.group = '';
+  query = '';
+  $('#search').value = '';
+  reorderMode = true;
+  switchTab('auth');
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  render();
+}
+
+function openSidePanel() {
+  if (!globalThis.chrome?.runtime?.sendMessage) return toast('সাইড প্যানেল শুধু Chrome-এ চলে');
+  chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' }, (res) => {
+    if (res?.ok) window.close();
+    else toast('সাইড প্যানেল খোলা যায়নি');
+  });
+}
+
+const ctx = {
+  get vault() { return vault; },
+  getActiveHost: () => activeHost,
+  appVersion: APP_VERSION,
+  commit,
+  render: () => render(),
+  settings,
+  saveSettings,
+  doSync,
+  hashPin,
+  refreshSyncDot,
+  startReorder,
+  openSidePanel,
+  lockNow: () => showLock(true),
+  openAudit: () => openAudit(ctx, { onFix: (w) => (w === 'sync' ? openSync(ctx) : openSecurity(ctx)) }),
+  openDocs: () => openDocsTool(),
+  openPalette: () => openPaletteNow(),
+  openPassGen: () => openPasswordGenerator(),
+  openAllRecovery: () => openAllRecoveryOverview(ctx),
+  syncDropKeyForUser: (interactive) => ensureAndSyncDropKeyForGoogleUser(drive.getUser(), interactive),
+  onAuthProRestored: (nextVault) => { vault = nextVault; saveVault(vault); render(); },
+};
+setSensitiveCopyHook(armClipboardClear);
+
+// ---------- Temp Mail Hub ----------
+const mailController = createTempMailController($('#mailView'));
+const autofillController = createAutoFillController($('#autofillView'));
+
+const TAB_ORDER = ['vault', 'auth', 'mail', 'autofill'];
+const TAB_BTN = { auth: '#tabAuth', mail: '#tabMail', autofill: '#tabAutofill', vault: '#tabVault' };
+const TAB_VIEW = { auth: '#authView', mail: '#mailView', autofill: '#autofillView', vault: '#vaultView' };
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let dropPos = null; // { x, w } of the water drop currently resting under a tab
+
+function tabRect(tab) {
+  const b = $(TAB_BTN[tab]);
+  return { x: b.offsetLeft, w: b.offsetWidth };
+}
+
+function placeDrop(r) {
+  for (const el of [$('#dropMain'), $('#dropTrail')]) {
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.left = r.x + 'px';
+    el.style.width = r.w + 'px';
+  }
+  dropPos = r;
+}
+
+// The drop stretches towards the new tab like liquid, then a second droplet
+// follows a moment later and merges back (goo filter does the blending).
+function slideDrop(to) {
+  const main0 = $('#dropMain');
+  let from = dropPos;
+  if (from && main0.getAnimations().length) { // interrupted mid-slide: start from where the drop visibly is
+    const d = $('#dock').getBoundingClientRect(), m = main0.getBoundingClientRect();
+    from = { x: Math.round(m.left - d.left - $('#dock').clientLeft), w: Math.round(m.width) };
+  }
+  if (!from || reduceMotion() || (from.x === to.x && from.w === to.w)) return placeDrop(to);
+  const main = $('#dropMain'), trail = $('#dropTrail');
+  const left = Math.min(from.x, to.x);
+  const right = Math.max(from.x + from.w, to.x + to.w);
+  const dir = to.x > from.x ? 1 : -1;
+  const st = (x, w, sy = 1, sx = 1) => ({ left: x + 'px', width: w + 'px', transform: `scale(${sx}, ${sy})` });
+  main.animate([
+    st(from.x, from.w),
+    { ...st(left, right - left, .86, 1), offset: .42 },
+    { ...st(to.x - dir * 4, to.w + 8, 1.06, 1), offset: .78 },
+    st(to.x, to.w),
+  ], { duration: 560, easing: 'cubic-bezier(.4,.1,.2,1)', fill: 'forwards' });
+  trail.animate([
+    { ...st(from.x, from.w, .8), opacity: 1 },
+    { ...st(from.x + dir * (Math.abs(to.x - from.x) * .55), from.w * .7, .66), offset: .5, opacity: 1 },
+    { ...st(to.x, to.w, 1), opacity: 1 },
+  ], { duration: 680, delay: 40, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
+  dropPos = to;
+  // Commit final geometry so layout stays correct after animations end.
+  Promise.allSettled([...main.getAnimations(), ...trail.getAnimations()].map((a) => a.finished)).then(() => {
+    if (dropPos === to) placeDrop(to);
+  });
+}
+
+function slideViewIn(tab, dir) {
+  if (!dir || reduceMotion()) return;
+  const v = $(TAB_VIEW[tab]);
+  v.classList.remove('slide-from-right', 'slide-from-left');
+  void v.offsetWidth; // restart animation
+  v.classList.add(dir > 0 ? 'slide-from-right' : 'slide-from-left');
+  v.addEventListener('animationend', () => v.classList.remove('slide-from-right', 'slide-from-left'), { once: true });
+}
+
+let currentTab = null;
+function ensureDropkeyFrameLoaded() {
+  const df = $('#dropkeyFrame');
+  if (!df) return;
+  if (!df.getAttribute('src') && df.dataset.src) {
+    df.src = df.dataset.src;
+    df.addEventListener('load', () => {
+      try {
+        df.contentWindow?.postMessage({ type: 'VOLTKEY_THEME_SYNC', theme: resolvedTheme(), palette: resolvedPalette() }, location.origin);
+      } catch {}
+    }, { once: true });
+  }
+}
+
+function switchTab(tab) {
+  const valid = TAB_ORDER.includes(tab) ? tab : 'auth';
+  const dir = currentTab ? Math.sign(TAB_ORDER.indexOf(valid) - TAB_ORDER.indexOf(currentTab)) : 0;
+  const changed = currentTab !== valid;
+  settings.activeTab = valid;
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  for (const t of TAB_ORDER) {
+    $(TAB_BTN[t]).classList.toggle('active', valid === t);
+    $(TAB_BTN[t]).setAttribute('aria-current', valid === t ? 'page' : 'false');
+    $(TAB_VIEW[t]).classList.toggle('hidden', valid !== t);
+  }
+  if (changed) {
+    if (currentTab === null) placeDrop(tabRect(valid)); else slideDrop(tabRect(valid));
+    slideViewIn(valid, dir);
+  }
+  currentTab = valid;
+  if (valid === 'vault') ensureDropkeyFrameLoaded();
+  if (valid === 'mail') mailController.activate(); else mailController.deactivate();
+  if (valid === 'autofill') autofillController.activate(); else autofillController.deactivate();
+  if (valid === 'auth') tick(true);
+}
+
+// Keep the drop aligned if the popup / side panel is resized.
+if (globalThis.ResizeObserver) {
+  new ResizeObserver(() => { if (currentTab) placeDrop(tabRect(currentTab)); }).observe($('#dock'));
+}
+
+// ---------- Authenticator rendering ----------
+function visibleAccounts() {
+  let list = vault.accounts.slice();
+  if (settings.group) list = list.filter((a) => a.group === settings.group);
+  if (query) {
+    const q = query.toLowerCase();
+    list = list.filter((a) => `${a.issuer} ${a.name} ${a.group} ${a.note} ${a.domains || ''}`.toLowerCase().includes(q));
+  }
+  const by = {
+    manual: (a, b) => a.order - b.order,
+    issuer: (a, b) => (a.issuer || a.name).localeCompare(b.issuer || b.name),
+    recent: (a, b) => b.createdAt - a.createdAt,
+  }[settings.sort] || (() => 0);
+  const site = (a) => (settings.siteAware !== false && !reorderMode && !settings.group ? siteScore(a, activeHost) : 0);
+  list.sort((a, b) => (site(b) - site(a)) || (b.pinned - a.pinned) || by(a, b));
+  return list;
+}
+
+function renderChips() {
+  const groups = vault.groups || [];
+  $('#groups').innerHTML = groups.length
+    ? [''].concat(groups).map((g) =>
+      `<button class="chip ${settings.group === g ? 'active' : ''}" data-g="${esc(g)}">${g ? esc(g) : 'সব'}</button>`).join('')
+    : '';
+  $('#groups').querySelectorAll('.chip').forEach((c) => (c.onclick = () => {
+    settings.group = c.dataset.g; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); render();
+  }));
+}
+
+const R = 14, CIRC = 2 * Math.PI * R;
+
+function cardHtml(a, idx, total) {
+  const title = a.issuer || a.name || 'Unnamed';
+  const sub = a.issuer ? a.name : '';
+  const isHotp = a.type === 'hotp';
+  const hit = settings.siteAware !== false && !reorderMode && siteScore(a, activeHost) > 0;
+  return `<div class="card${hit ? ' site-match' : ''}" data-id="${a.id}">
+    <div class="avatar" style="background:${sevenColor(idx)}">${esc(title[0].toUpperCase())}</div>
+    <div class="info">
+      <div class="issuer">${a.pinned ? `<span class="pin-star" title="পিন করা">${ic('star','xs')}</span>` : ''}${esc(title)}</div>
+      ${sub ? `<div class="name">${esc(sub)}</div>` : ''}
+      <div class="code-row">
+        <div class="code" data-code="${a.id}">······</div>
+        ${!isHotp ? `<span class="next-code" data-nextcode="${a.id}"></span>` : ''}
+      </div>
+      <div class="meta">
+        ${hit ? `<span class="tag site-tag">এই সাইট</span>` : ''}
+        ${a.group ? `<span class="tag">${esc(a.group)}</span>` : ''}
+        ${a.type !== 'totp' ? `<span class="tag">${a.type.toUpperCase()}</span>` : ''}
+        ${(a.backupCodes?.length) ? `<button type="button" class="tag rc-tag" data-rec="${a.id}" title="রিকভারি / ব্যাকআপ কোড">${ic('key','xs')} ${a.backupCodes.filter((c) => !c.used).length}/${a.backupCodes.length}</button>` : ''}
+        <span class="tag copied-tag hidden" data-copied="${a.id}">কপিড ${ic('check','xs')}</span>
+      </div>
+    </div>
+    ${reorderMode ? `
+      <div class="card-actions">
+        <button class="mini" data-move="-1" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>${ICONS.up}</button>
+        <button class="mini" data-move="1" ${idx === total - 1 ? 'disabled style="opacity:.3"' : ''}>${ICONS.down}</button>
+      </div>` : `
+      ${isHotp
+        ? `<button class="mini" data-next="${a.id}" title="পরবর্তী কোড">${ICONS.next}</button>`
+        : `<div class="ring" data-ring="${a.id}"><svg viewBox="0 0 34 34"><circle class="bg" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5"/><circle class="fg" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg><span class="sec"></span></div>`}
+      <div class="card-actions">
+        <button class="mini" data-fill="${a.id}" title="বর্তমান ট্যাবে কোড অটো-ফিল">${ICONS.bolt}</button>
+        <button class="mini" data-edit="${a.id}" title="এডিট / ডিলিট / QR">${ICONS.edit}</button>
+      </div>`}
+  </div>`;
+}
+
+const LIST_BATCH = 60;
+let renderLimit = LIST_BATCH;
+let lastVisibleIds = [];
+let visibleTickRows = [];
+
+function render(resetLimit = true) {
+  if (resetLimit) renderLimit = LIST_BATCH;
+  const list = visibleAccounts();
+  lastVisibleIds = list.map((a) => a.id);
+  const sliced = list.slice(0, renderLimit);
+  $('#sort').value = settings.sort;
+  $('#reorderBar').classList.toggle('hidden', !reorderMode);
+  renderChips();
+  renderSiteBar(list);
+  $('#empty').classList.toggle('hidden', vault.accounts.length > 0);
+  const listEl = $('#list');
+  const cardsMarkup = sliced.map((a, i) => cardHtml(a, i, sliced.length)).join('');
+  const moreMarkup = list.length > sliced.length
+    ? `<button type="button" class="btn sm" id="loadMore2faBtn" style="margin:6px auto 12px;display:block">আরও ${list.length - sliced.length}টি দেখুন</button>`
+    : '';
+  listEl.innerHTML = cardsMarkup + moreMarkup;
+
+  visibleTickRows = [];
+  for (const a of sliced) {
+    const codeEl = listEl.querySelector(`[data-code="${a.id}"]`);
+    if (!codeEl) continue;
+    const ring = listEl.querySelector(`[data-ring="${a.id}"]`);
+    visibleTickRows.push({
+      account: a,
+      codeEl,
+      nextEl: listEl.querySelector(`[data-nextcode="${a.id}"]`),
+      ring,
+      secEl: ring?.querySelector('.sec') || null,
+      fgEl: ring?.querySelector('.fg') || null,
+    });
+  }
+
+  const moreBtn = $('#loadMore2faBtn');
+  if (moreBtn) {
+    moreBtn.onclick = () => {
+      renderLimit += LIST_BATCH;
+      render(false);
+    };
+  }
+
+  if (!listEl._delegatedClick) {
+    listEl._delegatedClick = true;
+    listEl.onclick = async (e) => {
+      const card = e.target.closest('.card');
+      if (!card) return;
+      const id = card.dataset.id;
+      const moveBtn = e.target.closest('[data-move]');
+      if (moveBtn) {
+        if (moveAccountOrder(vault, id, Number(moveBtn.dataset.move), lastVisibleIds)) commit();
+        return;
+      }
+      if (reorderMode) return;
+      if (e.target.closest('[data-rec]')) return openRecoveryCodes(ctx, id);
+      const nextChip = e.target.closest('[data-nextcode]');
+      if (nextChip?.dataset?.raw) { await copyText(nextChip.dataset.raw, true); return toast('পরবর্তী কোড কপি হয়েছে ✓'); }
+      if (e.target.closest('[data-edit]')) return openEdit(ctx, id);
+      if (e.target.closest('[data-next]')) {
+        const a = vault.accounts.find((x) => x.id === id);
+        if (a) { updateAccount(vault, id, { counter: (a.counter || 0) + 1 }); commit(); }
+        return;
+      }
+      const codeEl = card.querySelector('.code');
+      const raw = codeEl?.dataset?.raw;
+      if (e.target.closest('[data-fill]')) {
+        if (!raw) return;
+        await copyText(raw, true);
+        try {
+          const ok = await autofillOtpInActiveTab(raw);
+          toast(ok ? 'কোড ট্যাবে অটো-ফিল হয়েছে ⚡' : 'অটো-ফিল ফিল্ড মেলেনি — কোড কপি হয়েছে ✓');
+        } catch { toast('কোড কপি হয়েছে ✓'); }
+        return;
+      }
+      if (settings.hideCodes && codeEl?.classList.contains('hide')) reveal(id);
+      if (settings.autoCopy && raw && (await copyText(raw, true))) {
+        card.classList.add('copied');
+        const tag = card.querySelector(`[data-copied="${id}"]`);
+        tag?.classList.remove('hidden');
+        setTimeout(() => { card.classList.remove('copied'); tag?.classList.add('hidden'); }, 1200);
+        toast('কোড কপি হয়েছে ✓');
+      }
+    };
+  }
+  tick(true);
+}
+
+function renderSiteBar(list) {
+  const bar = $('#siteBar');
+  const n = settings.siteAware !== false && !reorderMode ? list.filter((a) => siteScore(a, activeHost) > 0).length : 0;
+  bar.classList.toggle('hidden', !activeHost || !n);
+  if (n) bar.innerHTML = `${ic('globe', 'sm')}<span><b>${esc(activeHost.replace(/^www\./, ''))}</b> — ${n}টি অ্যাকাউন্ট মিলেছে, সবার ওপরে দেখানো হচ্ছে</span>`;
+}
+
+async function refreshHost() {
+  const h = await getActiveHost();
+  if (h === activeHost) return;
+  activeHost = h;
+  if (currentTab === 'auth' && !reorderMode && !document.querySelector('.overlay')) render();
+}
+
+function reveal(id) {
+  clearTimeout(revealed.get(id));
+  revealed.set(id, setTimeout(() => { revealed.delete(id); tick(true); }, 10000));
+  tick(true);
+}
+
+let lastCounters = {};
+async function tick(force = false) {
+  if (!force && (document.hidden || currentTab !== 'auth')) return;
+  const now = Date.now();
+  for (const row of visibleTickRows) {
+    const a = row.account;
+    const { codeEl, nextEl, ring, secEl, fgEl } = row;
+    const period = a.period || 30;
+    const step = a.type === 'hotp' ? a.counter : Math.floor(now / 1000 / period);
+
+    if (force || lastCounters[a.id] !== step || !codeEl.dataset.raw) {
+      lastCounters[a.id] = step;
+      try {
+        const code = await generateCode(a, now);
+        codeEl.dataset.raw = code;
+        codeEl.textContent = formatCode(code);
+        if (nextEl && a.type !== 'hotp') {
+          const nextCode = await generateCode(a, now + period * 1000);
+          nextEl.textContent = '→ ' + formatCode(nextCode);
+          nextEl.dataset.raw = nextCode;
+          nextEl.title = 'ক্লিক করলে পরবর্তী কোড কপি হবে';
+        }
+      } catch { codeEl.textContent = 'ERROR'; }
+    }
+    const isHidden = settings.hideCodes && !revealed.has(a.id);
+    codeEl.classList.toggle('hide', isHidden);
+    if (a.type !== 'hotp') {
+      const left = secondsLeft(period, now);
+      if (ring) {
+        const soon = left <= 5;
+        ring.classList.toggle('soon', soon);
+        codeEl.classList.toggle('soon', soon);
+        if (secEl) secEl.textContent = left;
+        if (fgEl) fgEl.style.strokeDashoffset = CIRC * (1 - left / period);
+      }
+      if (nextEl) nextEl.classList.toggle('show', settings.showNextCode !== false && !isHidden && left <= 8);
+    }
+  }
+}
+
+// ---------- lock ----------
+function showLock(resetSession = false) {
+  if (resetSession) syncAuthLockStorage({ unlocked: false });
+  if (!settings.pinHash) return;
+  $('#lock').classList.remove('hidden');
+  $('#lockMsg').textContent = 'PIN দিন';
+  $('#lockPin').value = '';
+  $('#lockPin').focus();
+}
+async function tryUnlock() {
+  const h = await hashPin($('#lockPin').value);
+  if (h === settings.pinHash) {
+    $('#lock').classList.add('hidden');
+    syncAuthLockStorage({ unlocked: true });
+  } else {
+    $('#lockMsg').textContent = 'ভুল PIN';
+    $('#lockPin').value = '';
+  }
+}
+
+// ---------- command palette (Ctrl+K) ----------
+const goTab = (t) => switchTab(t);
+const afterRender = (sel, fn, tries = 12) => {
+  const el = document.querySelector(sel);
+  if (el) return fn(el);
+  if (tries > 0) setTimeout(() => afterRender(sel, fn, tries - 1), 120);
+};
+function paletteActions() {
+  const A = [
+    { label: 'Auth — অ্যাকাউন্ট ও কোড', icon: 'shieldCheck', keys: 'auth 2fa otp code', run: () => goTab('auth') },
+    { label: 'সব রিকভারি / ব্যাকআপ কোড ভল্ট', sub: 'কোন অ্যাকাউন্টে কয়টি বাকি এক নজরে', icon: 'key', keys: 'recovery backup code রিকভারি ব্যাকআপ', run: () => openAllRecoveryOverview(ctx) },
+    { label: 'স্মার্ট পাসওয়ার্ড জেনারেটর', sub: 'শক্তিশালী পাসওয়ার্ড তৈরি ও অটো-ফিল', icon: 'key', keys: 'password gen পাসওয়ার্ড', run: () => openPasswordGenerator() },
+    { label: 'Temp Mail — ইনবক্স', icon: 'mail', keys: 'mail email inbox মেইল', run: () => goTab('mail') },
+    { label: 'নতুন মেইল ঠিকানা', sub: 'র‍্যান্ডম Temp Mail তৈরি করে', icon: 'dice', keys: 'new mail generate temp নতুন মেইল', run: () => { goTab('mail'); afterRender('#tmRandBtn', (b) => b.click()); } },
+    { label: 'Auto Fill — এই পেজ', sub: 'ফর্মের সব ফিল্ড এক ক্লিকে', icon: 'boltFull', keys: 'autofill fill form অটো ফিল', run: () => { goTab('autofill'); afterRender('#afAutoFill', (b) => b.click()); } },
+    { label: 'ছবি ও সই বসান', sub: 'সেভ করা ফাইল এই পেজের আপলোড ফিল্ডে', icon: 'upload', keys: 'photo signature upload ছবি সই স্বাক্ষর', run: async () => { const r = await attachToActiveTab(); toast(r.ok ? `${r.attached.length}টি ফিল্ডে বসানো হয়েছে ✅` : r.error); } },
+    { label: 'ছবি ও স্বাক্ষর (ম্যানেজ)', icon: 'image', keys: 'photo signature compress resize ছবি সই', run: () => openDocsTool() },
+    { label: 'অটো-ফিল প্রোফাইল বদলান', icon: 'user', keys: 'profile personal job ব্যক্তিগত চাকরি', run: () => openProfiles(() => autofillController.refreshNow?.()) },
+    { label: 'নিরাপত্তা অডিট', sub: 'ব্যাকআপ, PIN, ডুপ্লিকেট চেক', icon: 'shieldCheck', keys: 'security audit backup pin duplicate', run: () => ctx.openAudit() },
+    { label: 'Google ব্যাকআপ ও সিঙ্ক', icon: 'cloud', keys: 'backup sync google drive ব্যাকআপ', run: () => openSync(ctx) },
+    { label: 'সিকিউরিটি ও সেটিংস', icon: 'lock', keys: 'settings security pin lock সেটিংস', run: () => openSecurity(ctx) },
+    { label: 'নতুন অ্যাকাউন্ট যোগ', icon: 'qr', keys: 'add new account qr scan যোগ', run: () => openAddMenu(ctx) },
+    { label: 'ডার্ক / লাইট মোড', icon: 'contrast', keys: 'theme dark light থিম', run: () => $('#themeBtn').click() },
+    { label: 'সাইড প্যানেলে খুলুন', icon: 'panel', keys: 'side panel', run: openSidePanel },
+  ];
+  if (settings.pinHash) A.push({ label: 'এখনই লক করুন', icon: 'lock', keys: 'lock লক', run: () => showLock() });
+  return A;
+}
+function openPaletteNow() {
+  if (document.querySelector('.pal-overlay')) return;
+  openPalette(ctx, paletteActions(), activeHost);
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (!$('#lock').classList.contains('hidden')) return;
+    openPaletteNow();
+  }
+}, true);
+$('#palBtn').onclick = openPaletteNow;
+
+// ---------- boot ----------
+$('#fab').onclick = () => openAddMenu(ctx);
+if ($('#qQuickAdd')) $('#qQuickAdd').onclick = () => openManual(ctx);
+if ($('#qRecVault')) $('#qRecVault').onclick = () => openAllRecoveryOverview(ctx);
+if ($('#qPassGen')) $('#qPassGen').onclick = () => openPasswordGenerator();
+if ($('#qTabQr')) $('#qTabQr').onclick = async () => {
+  try {
+    await launchScreenQrSnipper();
+    toast('পেজের QR কোডের উপর মাউস দিয়ে টেনে সিলেক্ট করুন 📷');
+    if (window.innerWidth <= 450) setTimeout(() => window.close(), 180);
+  } catch {
+    try {
+      const texts = await captureTabQr();
+      const collected = [];
+      for (const t of texts) { try { collected.push(...parseTextAccounts(t)); } catch {} }
+      if (!collected.length) return toast('এই ট্যাবে বৈধ 2FA QR পাওয়া যায়নি');
+      openImportPreview(ctx, collected, 'ট্যাব স্ক্রিন QR');
+    } catch (e) { toast(e.message || 'স্ক্রিন QR স্ক্যান ব্যর্থ'); }
+  }
+};
+$('#menuBtn').onclick = () => openMenu(ctx);
+$('#syncBtn').onclick = () => openSync(ctx);
+$('#sideBtn').onclick = openSidePanel;
+if ($('#paletteBtn')) $('#paletteBtn').onclick = () => openAppearance({
+  mode: () => settings.theme,
+  palette: () => resolvedPalette(),
+  setMode: (m) => { settings.theme = m; persistAppearance(); },
+  setPalette: (p) => { settings.palette = p; persistAppearance(); },
+});
+function persistAppearance() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  try { chrome.storage?.local?.set?.({ authproSettings: settings }); } catch {}
+  applyTheme();
+}
+$('#themeBtn').onclick = () => {
+  settings.theme = resolvedTheme() === 'light' ? 'dark' : 'light';
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  try { chrome.storage?.local?.set?.({ authproSettings: settings }); } catch {}
+  applyTheme();
+};
+$('#tabAuth').onclick = () => switchTab('auth');
+$('#tabMail').onclick = () => switchTab('mail');
+$('#tabAutofill').onclick = () => switchTab('autofill');
+$('#tabVault').onclick = () => switchTab('vault');
+$('#reorderDoneBtn').onclick = () => { reorderMode = false; render(); toast('সাজানো সেভ হয়েছে ✅'); };
+$('#search').oninput = (e) => { query = e.target.value.trim(); render(); };
+// Smart search: Enter copies the top match's code, Esc clears, "/" jumps to search.
+$('#search').onkeydown = async (e) => {
+  if (e.key === 'Enter') {
+    const first = document.querySelector('#list .card .code');
+    if (first?.dataset.raw && (await copyText(first.dataset.raw, true))) toast('কোড কপি হয়েছে');
+  } else if (e.key === 'Escape' && e.target.value) {
+    e.stopPropagation(); e.target.value = ''; query = ''; render();
+  }
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.querySelector('.overlay')) return;
+  if ($('#authView').classList.contains('hidden')) return;
+  e.preventDefault(); $('#search').focus();
+});
+$('#sort').onchange = (e) => { settings.sort = e.target.value; saveSettings(); };
+$('#lockBtn').onclick = tryUnlock;
+$('#lockPin').onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
+matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
+
+applyTheme();
+attachPasswordEyes(document);
+syncAuthLockStorage({ unlocked: settings.pinHash ? undefined : true });
+render();
+refreshSyncDot();
+switchTab(settings.activeTab);
+(async () => {
+  if (!settings.pinHash) return;
+  try {
+    const ram = await chrome.storage?.session?.get?.(['authproUnlocked', 'authproLastActiveAt']);
+    const mins = Number(settings.autoLockMin ?? 5);
+    const fresh = ram?.authproUnlocked && (mins === 0 || (Date.now() - Number(ram.authproLastActiveAt || 0)) < mins * 60000);
+    if (fresh) {
+      chrome.storage.session.set({ authproLastActiveAt: Date.now() }).catch(() => {});
+      return;
+    }
+  } catch {}
+  showLock();
+})();
+setInterval(tick, 1000);
+startIdleLock(ctx);
+refreshHost();
+if (globalThis.chrome?.runtime?.onMessage) {
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === 'VK_VAULT_UPDATED_FROM_BG') hydrateVaultFromLocalStore();
+    else if (msg?.type === 'VOLTKEY_OPEN_SYNC') openSync(ctx);
+  });
+}
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  const frameWin = $('#dropkeyFrame')?.contentWindow;
+  if (frameWin && e.source !== frameWin) return;
+  if (e.data?.type === 'VOLTKEY_CLOSE_POPUP') window.close();
+  else if (e.data?.type === 'VOLTKEY_SWITCH_TAB' && e.data?.tab) switchTab(e.data.tab);
+});
+if (globalThis.chrome?.tabs?.onActivated) {
+  let ht; const soon = () => { clearTimeout(ht); ht = setTimeout(refreshHost, 150); };
+  chrome.tabs.onActivated.addListener(soon);
+  chrome.tabs.onUpdated.addListener((_id, info) => { if (info.url || info.status === 'complete') soon(); });
+  chrome.windows?.onFocusChanged?.addListener(soon);
+}
+(async () => {
+  await hydrateVaultFromLocalStore();
+  await syncMailClientIdWithVault();
+  const ok = await adoptDropKeyGoogleSession();
+  if (ok) await doSync(false);
+})();
+
+// Privacy Blur Screen when popup loses focus (when enabled in Security Settings)
+(() => {
+  const shield = document.createElement('div');
+  shield.id = 'omPrivacyShield';
+  shield.className = 'om-privacy-shield hidden';
+  shield.innerHTML = '<div><b>🔒 প্রাইভেসি মোড</b><small>কোড দেখতে এখানে ক্লিক করুন</small></div>';
+  shield.onclick = () => shield.classList.add('hidden');
+  document.body.appendChild(shield);
+  window.addEventListener('blur', () => {
+    if (settings.privacyBlurOnBlur && $('#lock')?.classList?.contains('hidden')) {
+      shield.classList.remove('hidden');
+    }
+  });
+  window.addEventListener('focus', () => shield.classList.add('hidden'));
+})();

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Information · Safi Assistant</title><script src="../js/telegram-web-shim.js"></script><script src="theme-boot.js"></script><link rel="stylesheet" href="../css/themes.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="theme-map.css"></head>
+<body class="profile-page"><div class="shell">
+<aside class="side">
+  <div><span class="mini" aria-hidden="true" style="display:block;margin-bottom:10px"></span><h1>My Information<br><span style="font-size:17px;color:var(--muted)">আমার তথ্য</span></h1></div>
+  <p class="hint">English and বাংলা values are stored separately and never substituted for each other. The extension uses local browser storage, which is not encrypted. Exports contain sensitive personal information; keep them private.</p>
+  <nav class="nav" id="nav" aria-label="Sections"></nav>
+</aside>
+<main class="main">
+  <div class="stats" aria-live="polite">
+    <div class="stat"><strong id="total">0</strong><span>Profile fields</span></div>
+    <div class="stat"><strong id="complete">0</strong><span>Fields with any value</span></div>
+    <div class="stat"><strong id="enCount">0</strong><span>English values</span></div>
+    <div class="stat"><strong id="bnCount">0</strong><span>বাংলা values</span></div>
+    <div class="stat"><strong id="warnCount">0</strong><span>Need attention</span></div>
+  </div>
+  <div class="bar">
+    <input id="search" type="search" aria-label="Search information field" placeholder="Search profile fields">
+    <select id="view" aria-label="Show fields" style="width:auto"><option value="all">All fields</option><option value="attention">Needs attention</option><option value="missing-en">Missing English</option><option value="missing-bn">Missing বাংলা</option></select>
+    <button id="save" class="btn primary" title="Ctrl+S">Save changes</button>
+    <button id="syncDigits" class="btn" title="Fill বাংলা digits from the English numbers">Sync বাংলা digits</button>
+    <button id="export" class="btn">Export backup</button>
+    <button id="import" class="btn">Import backup</button>
+    <input id="backupFile" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p id="status" class="hint" role="status" aria-live="polite"></p>
+  <p id="warning" class="flag"></p>
+  <section id="issues" class="issues" aria-label="Checks"></section>
+  <div id="fields"></div>
+  <section class="section" id="sec-history"><h2>Saved versions</h2><p class="hint" style="margin-bottom:8px">Each save keeps the previous version. The last five are kept on this device.</p><div id="history" class="hist"></div></section>
+</main></div><script src="shared.js"></script><script src="profile.js"></script></body></html>

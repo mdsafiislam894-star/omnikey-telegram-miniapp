@@ -1,0 +1,113 @@
+/* ==========================================================================
+   OMNIKEY PRO — Theme Atlas (v10.5)
+   ছয়টি থিম × ডার্ক/লাইট = ১২টি লুক। শুধু "--t-*" ইনপুট টোকেন এখানে থাকে;
+   popup, DropKey vault ও Safi profile পেজ — সবাই এই একই ফাইল থেকে রং নেয়।
+
+   data-theme   = dark | light
+   data-palette = claude | noir | nebula | rose | arctic | forest
+   (data-palette না থাকলে / অচেনা হলে Claude Orange ডিফল্ট)
+   ========================================================================== */
+
+/* ---------- Mode-level tokens (শেয়ার্ড, থিম-নিরপেক্ষ) ---------- */
+:root {
+  color-scheme: dark;
+  --t-ok: #3ddba7; --t-warn: #f6c453; --t-danger: #ff7a8a;
+  --t-base: var(--t-text);               /* কার্ড সারফেস যে রঙে মিশবে */
+  --t-sa1: 5%; --t-sa2: 8.5%; --t-sa3: 13%;
+  --t-ba1: 10%; --t-ba2: 21%;
+  --t-hi: rgba(255, 255, 255, .10);       /* কার্ডের ওপরের হাইলাইট */
+  --t-sh: rgba(0, 0, 0, .55);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --t-ok: #0f9f74; --t-warn: #b97a06; --t-danger: #d6334a;
+  --t-base: #ffffff;
+  --t-sa1: 62%; --t-sa2: 92%; --t-sa3: 100%;
+  --t-ba1: 9%; --t-ba2: 18%;
+  --t-hi: rgba(255, 255, 255, 1);
+  --t-sh: color-mix(in srgb, var(--t-text) 16%, transparent);
+}
+
+/* ==========================================================================
+   1) CLAUDE ORANGE — উষ্ণ টেরাকোটা, কাগজ-ক্রিম (ডিফল্ট)
+   ========================================================================== */
+:root, :root[data-palette="claude"] {
+  --t-bg: #1c1b19; --t-sheet: #2a2825; --t-text: #f3efe6; --t-muted: #aaa493;
+  --t-accent: #e5855f; --t-g1: #ee9a74; --t-g2: #cc6240; --t-on: #ffffff;
+  --t-aur1: rgba(217, 119, 87, .22); --t-aur2: rgba(236, 190, 140, .08);
+}
+:root[data-theme="light"], :root[data-theme="light"][data-palette="claude"] {
+  --t-bg: #f4f1ea; --t-sheet: #fffdf8; --t-text: #2b2822; --t-muted: #7a7466;
+  --t-accent: #c4623f; --t-g1: #da7a58; --t-g2: #bb5434; --t-on: #ffffff;
+  --t-aur1: rgba(217, 119, 87, .17); --t-aur2: rgba(240, 196, 140, .22);
+}
+
+/* ==========================================================================
+   2) NOIR GOLD — কালো মখমল, শ্যাম্পেন সোনা (বিলাসী)
+   ========================================================================== */
+:root[data-palette="noir"] {
+  --t-bg: #09090b; --t-sheet: #17171a; --t-text: #f6f0e0; --t-muted: #a59f8e;
+  --t-accent: #e6c06b; --t-g1: #f3d890; --t-g2: #b9892f; --t-on: #1d1504;
+  --t-aur1: rgba(230, 192, 107, .15); --t-aur2: rgba(255, 255, 255, .035);
+}
+:root[data-theme="light"][data-palette="noir"] {
+  --t-bg: #f5f2ea; --t-sheet: #fffefa; --t-text: #1d1a14; --t-muted: #7b7566;
+  --t-accent: #8e6818; --t-g1: #b98a2b; --t-g2: #86600f; --t-on: #ffffff;
+  --t-aur1: rgba(184, 137, 44, .15); --t-aur2: rgba(0, 0, 0, .025);
+}
+
+/* ==========================================================================
+   3) NEBULA — মধ্যরাতের ইন্ডিগো-ভায়োলেট (রহস্যময়)
+   ========================================================================== */
+:root[data-palette="nebula"] {
+  --t-bg: #0c0a1e; --t-sheet: #181437; --t-text: #eeeaff; --t-muted: #a5a0cb;
+  --t-accent: #9d8fff; --t-g1: #8c7bff; --t-g2: #c25ef2; --t-on: #ffffff;
+  --t-aur1: rgba(140, 123, 255, .26); --t-aur2: rgba(226, 92, 242, .12);
+}
+:root[data-theme="light"][data-palette="nebula"] {
+  --t-bg: #f3f0ff; --t-sheet: #ffffff; --t-text: #1f1842; --t-muted: #6e6794;
+  --t-accent: #5b44dc; --t-g1: #6e59f0; --t-g2: #a548df; --t-on: #ffffff;
+  --t-aur1: rgba(110, 89, 240, .15); --t-aur2: rgba(165, 72, 223, .10);
+}
+
+/* ==========================================================================
+   4) ROSÉ — গোলাপি-কোরাল, কোমল ও আধুনিক
+   ========================================================================== */
+:root[data-palette="rose"] {
+  --t-bg: #180d12; --t-sheet: #26141b; --t-text: #ffeff4; --t-muted: #c59cab;
+  --t-accent: #f77ea8; --t-g1: #f76a9b; --t-g2: #ff8d6b; --t-on: #ffffff;
+  --t-aur1: rgba(247, 106, 155, .22); --t-aur2: rgba(255, 141, 107, .09);
+}
+:root[data-theme="light"][data-palette="rose"] {
+  --t-bg: #fff4f7; --t-sheet: #ffffff; --t-text: #3b1623; --t-muted: #8c5c6d;
+  --t-accent: #c92c62; --t-g1: #e0457b; --t-g2: #ef6a5b; --t-on: #ffffff;
+  --t-aur1: rgba(224, 69, 123, .14); --t-aur2: rgba(239, 106, 91, .10);
+}
+
+/* ==========================================================================
+   5) ARCTIC — বরফ-নীল, ঠান্ডা ও ঝকঝকে
+   ========================================================================== */
+:root[data-palette="arctic"] {
+  --t-bg: #07131b; --t-sheet: #0f212c; --t-text: #e7f7fd; --t-muted: #90b6c6;
+  --t-accent: #3fcbee; --t-g1: #46d2f2; --t-g2: #4a9bf5; --t-on: #04202c;
+  --t-aur1: rgba(63, 203, 238, .20); --t-aur2: rgba(74, 155, 245, .12);
+}
+:root[data-theme="light"][data-palette="arctic"] {
+  --t-bg: #eef8fc; --t-sheet: #ffffff; --t-text: #0d2733; --t-muted: #5a7c8c;
+  --t-accent: #0b78a3; --t-g1: #1597c6; --t-g2: #2563d8; --t-on: #ffffff;
+  --t-aur1: rgba(21, 151, 198, .15); --t-aur2: rgba(37, 99, 216, .09);
+}
+
+/* ==========================================================================
+   6) FOREST — গভীর বন, সবুজ-জলপাই (শান্ত)
+   ========================================================================== */
+:root[data-palette="forest"] {
+  --t-bg: #08120d; --t-sheet: #102019; --t-text: #e9f4ed; --t-muted: #94b4a1;
+  --t-accent: #52d58f; --t-g1: #4bd18a; --t-g2: #a6d046; --t-on: #05210f;
+  --t-aur1: rgba(75, 209, 138, .18); --t-aur2: rgba(166, 208, 70, .09);
+}
+:root[data-theme="light"][data-palette="forest"] {
+  --t-bg: #eff6f0; --t-sheet: #ffffff; --t-text: #14291b; --t-muted: #5d7867;
+  --t-accent: #1b7a47; --t-g1: #24985b; --t-g2: #5f9b1f; --t-on: #ffffff;
+  --t-aur1: rgba(36, 152, 91, .14); --t-aur2: rgba(95, 155, 31, .10);
+}

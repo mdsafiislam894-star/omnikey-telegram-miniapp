@@ -354,7 +354,7 @@ export async function saveOAuthClientSecret(secret) {
   }
   const env = await encryptSecretString(clean);
   if (env) await chrome.storage.local.set({ [OAUTH_SECRET_ENV_KEY]: env });
-  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
+  try { await globalThis.__omnikeyTg?.syncSessionMirror?.(); } catch {}
 }
 
 export async function loadOAuthClientSecret() {
@@ -368,12 +368,12 @@ export async function saveOAuthRefreshToken(rt) {
   if (!globalThis.chrome?.storage?.local) return;
   if (!clean) {
     await chrome.storage.local.remove(OAUTH_REFRESH_ENV_KEY);
-    globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
+    try { await globalThis.__omnikeyTg?.syncSessionMirror?.(); } catch {}
     return;
   }
   const env = await encryptSecretString(clean);
   if (env) await chrome.storage.local.set({ [OAUTH_REFRESH_ENV_KEY]: env });
-  globalThis.__omnikeyTg?.syncSessionMirror?.().catch?.(() => {});
+  try { await globalThis.__omnikeyTg?.syncSessionMirror?.(); } catch {}
 }
 
 export async function loadOAuthRefreshToken() {
@@ -416,7 +416,7 @@ export async function launchPkceCodeFlow(clientId, clientSecret, scopes, loginHi
     response_type: 'code',
     scope: scopes,
     access_type: 'offline',
-    prompt: 'consent select_account',
+    prompt: loginHint ? 'consent' : 'select_account consent',
     include_granted_scopes: 'true',
     code_challenge: codeChallenge,
     code_challenge_method: 'S256',

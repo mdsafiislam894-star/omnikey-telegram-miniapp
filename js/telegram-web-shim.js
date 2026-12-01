@@ -20,7 +20,7 @@
     } catch { return ''; }
   }
 
-  // Handle OAuth popup/tab/system-browser redirect callback back to Mini App (survives COOP + Storage Partitioning)
+  // Handle OAuth popup/tab/system-browser redirect callback back to Mini App (auto-returns to Telegram bot!)
   try {
     const isOAuthReturn = /[#&](access_token|error)=/.test(location.hash) || /[?&](code|error)=/.test(location.search);
     const hasOpener = Boolean(window.opener && window.opener !== window);
@@ -35,19 +35,39 @@
         ch.close();
       } catch (_) {}
       try { localStorage.setItem('__om_oauth_ret_v1', JSON.stringify({ url: location.href, at: Date.now() })); } catch (_) {}
-      if (retState) {
-        sha256Hex(retState).then((stateHash) =>
-          fetch(`${BOT_API_URL}/api/oauth-relay/push`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ stateHash, url: location.href }),
-          })
-        ).catch(() => {});
-      }
-      document.addEventListener('DOMContentLoaded', () => {
-        document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#151311;color:#fff;text-align:center;padding:24px"><div><div style="font-size:40px;margin-bottom:10px">✅</div><h2 style="margin:0 0 8px">Google লগইন সম্পন্ন!</h2><p style="opacity:.8;margin:0;line-height:1.5">এই ট্যাবটি স্বয়ংক্রিয়ভাবে বন্ধ না হলে বন্ধ করে Telegram / OMNIKEY-তে ফিরে যান।</p></div></div>';
-      });
-      setTimeout(() => { try { window.close(); } catch (_) {} }, 350);
+
+      const finishReturn = async () => {
+        let returnMode = (!hasOpener && !hasPending && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) ? 'tg' : 'close';
+        if (retState) {
+          try {
+            const stateHash = await sha256Hex(retState);
+            const res = await fetch(`${BOT_API_URL}/api/oauth-relay/push`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ stateHash, url: location.href }),
+            });
+            const data = await res.json().catch(() => null);
+            if (data?.returnMode) returnMode = data.returnMode;
+          } catch (_) {}
+        }
+
+        const msg = returnMode === 'tg'
+          ? 'অটো Telegram বটে ফিরে যাচ্ছে... না গেলে নিচের বাটনে ট্যাপ করুন।'
+          : 'লগইন সম্পন্ন হয়েছে! এই ট্যাবটি বন্ধ করে Telegram Web-এ ফিরে যান।';
+        const renderDone = () => {
+          document.body.innerHTML = `<div style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#151311;color:#fff;text-align:center;padding:24px"><div style="max-width:340px"><div style="font-size:44px;margin-bottom:10px">✅</div><h2 style="margin:0 0 8px">Google লগইন সম্পন্ন!</h2><p style="opacity:.82;margin:0 0 18px;line-height:1.5">${msg}</p><a href="tg://resolve?domain=Omnikeypro_bot" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#e5855f;color:#fff;text-decoration:none;font-weight:700">Telegram-এ ফিরে যান</a></div></div>`;
+        };
+        if (document.body) renderDone();
+        else document.addEventListener('DOMContentLoaded', renderDone);
+
+        if (returnMode === 'tg') {
+          setTimeout(() => { try { location.href = 'tg://resolve?domain=Omnikeypro_bot'; } catch (_) {} }, 120);
+          setTimeout(() => { try { window.close(); } catch (_) {} }, 1400);
+        } else {
+          setTimeout(() => { try { window.close(); } catch (_) {} }, 250);
+        }
+      };
+      finishReturn();
       return;
     }
   } catch (_) {}
@@ -330,17 +350,34 @@
           localStorage.setItem('__om_oauth_pending_v1', String(startedAt));
         } catch (_) {}
 
-        // In native Telegram Desktop/Android/iOS WebView, always open trusted external system browser so Google never blocks WebView
+        // Mark returnMode ('tg' for native Telegram app external browser, 'close' for desktop browser popup)
         const inNativeTgWebView = Boolean(TG && TG.initData && window.parent === window && TG.openLink);
-        let opened = false;
-        if (!inNativeTgWebView) {
-          try {
-            const w = window.open(authUrl, 'omnikey_oauth', 'width=520,height=700');
-            if (w) opened = true;
-          } catch (_) {}
-        }
-        if (!opened) {
-          openExternal(authUrl);
+        const startOpen = () => {
+          let opened = false;
+          if (!inNativeTgWebView) {
+            try {
+              const w = window.open(authUrl, 'omnikey_oauth', 'width=520,height=700');
+              if (w) opened = true;
+            } catch (_) {}
+          }
+          if (!opened) {
+            openExternal(authUrl);
+          }
+        };
+
+        if (reqState) {
+          sha256Hex(reqState).then(async (stateHash) => {
+            try {
+              await fetch(`${BOT_API_URL}/api/oauth-relay/mark`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ stateHash, returnMode: inNativeTgWebView ? 'tg' : 'close' }),
+              });
+            } catch (_) {}
+            startOpen();
+          }).catch(startOpen);
+        } else {
+          startOpen();
         }
 
         let done = false;

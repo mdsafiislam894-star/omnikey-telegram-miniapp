@@ -1,12 +1,11 @@
-// OMNIKEY MAX — In-Process Background Router & Telegram-Native Features (QR Scanner, CloudStorage Sync, Biometric, Bot DM Alerts)
+// OMNIKEY MAX — In-Process Background Router & @Omnikeypro_bot Native Features
 import { safiHandlers } from '../safi/bg-safi.js';
 import { generateCode, secondsLeft, parseOtpauth } from './otp.js';
 import { decodeMigration } from './migration.js';
 import { loadVault, saveVault, addAccounts, emptyVault, mergeVaults } from './store.js';
-import { buildUnifiedPayload, exportUnifiedBundleEnvelope, decryptUnifiedBundleEnvelope, restoreUnifiedBundle } from './unified-backup.js';
 import { GOOGLE_CLIENT_ID, SCOPES } from './config.js';
 import { refreshWithPermanentToken, launchPkceCodeFlow, loadOAuthClientSecret, resolveActiveClientId } from './drive-core.js';
-import { toast, openModal, esc, copyText } from './ui.js';
+import { toast, openModal, esc } from './ui.js';
 import { ic } from './icons.js';
 
 const DEFAULT_SERVER = 'https://omnikey-tempmail.omnikey-mdsafi.workers.dev';
@@ -125,95 +124,15 @@ window.addEventListener('DOMContentLoaded', () => {
   }, 350);
 });
 
-const TG_AUTOSYNC_KEY = 'om_tg_autosync';
-const TG_PASS_KEY = 'authpro.pass.v1';
-
-async function getCloudPass(explicitPass) {
-  if (explicitPass) return String(explicitPass);
-  return localStorage.getItem(TG_PASS_KEY) || '';
-}
-
-async function persistCloudPassIfAllowed(pass) {
-  if (!pass) return;
-  try {
-    const st = await chrome.storage.local.get('authproPinEnabled');
-    if (!st?.authproPinEnabled) {
-      localStorage.setItem(TG_PASS_KEY, pass);
-    }
-  } catch {}
-}
-
-let tgAutoSyncTimer = null;
-window.__omnikeyTgSync = {
-  isAutoSync() {
-    return localStorage.getItem(TG_AUTOSYNC_KEY) === '1';
-  },
-  setAutoSync(on) {
-    localStorage.setItem(TG_AUTOSYNC_KEY, on ? '1' : '0');
-    window.__omnikeyRefreshSyncDot?.();
-  },
-  async backupNow(pass, vaultSnapshot) {
-    const cleanPass = await getCloudPass(pass);
-    if (cleanPass.length < 8) throw new Error('কমপক্ষে ৮ অক্ষরের পাসফ্রেজ দিন');
-    await persistCloudPassIfAllowed(cleanPass);
-    const { bundle } = await buildUnifiedPayload({ vault: vaultSnapshot || loadVault() });
-    const env = await exportUnifiedBundleEnvelope(bundle, cleanPass);
-    await tg().saveCloudBackup(JSON.stringify(env));
-    window.__omnikeyRefreshSyncDot?.();
-    return { ok: true, at: Date.now() };
-  },
-  async restoreNow(pass, vaultObj, onCommit) {
-    const cleanPass = await getCloudPass(pass);
-    if (cleanPass.length < 8) throw new Error('পাসফ্রেজ দিন');
-    await persistCloudPassIfAllowed(cleanPass);
-    const loaded = await tg().loadCloudBackup();
-    if (!loaded?.raw) throw new Error('Telegram Cloud-এ কোনো ব্যাকআপ পাওয়া যায়নি');
-    const dec = await decryptUnifiedBundleEnvelope(JSON.parse(loaded.raw), cleanPass);
-    const curVault = vaultObj || loadVault();
-    const ctxShim = {
-      vault: curVault,
-      commit() {
-        saveVault(ctxShim.vault);
-        chrome.storage.local.set({ authproVault: ctxShim.vault });
-        onCommit?.(ctxShim.vault);
-      },
-    };
-    const rep = await restoreUnifiedBundle(ctxShim, dec, { restoreTempMailClientId: true });
-    window.__omnikeyRefreshSyncDot?.();
-    return { ok: true, rep, vault: ctxShim.vault };
-  },
-  scheduleAutoBackup(getVaultFn, delay = 3000) {
-    if (!this.isAutoSync() || !tg()?.webApp?.CloudStorage) return;
-    clearTimeout(tgAutoSyncTimer);
-    tgAutoSyncTimer = setTimeout(async () => {
-      const p = await getCloudPass('');
-      if (p.length < 8) return;
-      try {
-        await this.backupNow(p, getVaultFn ? getVaultFn() : loadVault());
-      } catch (_) {}
-    }, delay);
-  },
-};
-
-chrome.storage?.onChanged?.addListener?.((changes, area) => {
-  if (area !== 'local') return;
-  if (changes.dropkey_vault_v8 || changes.safiProfile_v1 || changes.authproVault || changes.clientId) {
-    window.__omnikeyTgSync?.scheduleAutoBackup?.();
-  }
-});
-
 window.__omnikeyOpenTelegramHub = async () => {
   const st = await chrome.storage.local.get(['clientId', 'serverUrl', 'activeAddr']);
-  const meta = await tg()?.getCloudBackupMeta?.().catch(() => null);
   const botStatus = await tg()?.getBotMailAlertStatus?.().catch(() => ({ ok: false, linked: false }));
   const bioOn = localStorage.getItem('om_tg_bio') === '1';
-  const autoOn = window.__omnikeyTgSync.isAutoSync();
-  const savedPass = await getCloudPass('');
   const u = tg()?.user;
 
   const m = openModal(`
-    <h3>${ic('boltFull')} Telegram MAX হাব</h3>
-    <p class="hint">${u ? `সংযুক্ত Telegram: <b>${esc(u.first_name || '')} ${esc(u.username ? '@' + u.username : '')}</b>` : 'Telegram CloudStorage, Live Bot Alerts ও ক্যামেরা QR নিয়ন্ত্রণ করুন।'}</p>
+    <h3>${ic('boltFull')} @Omnikeypro_bot হাব</h3>
+    <p class="hint">${u ? `সংযুক্ত Telegram: <b>${esc(u.first_name || '')} ${esc(u.username ? '@' + u.username : '')}</b>` : 'Live Temp Mail Bot Alerts ও ক্যামেরা QR স্ক্যান নিয়ন্ত্রণ করুন।'}</p>
 
     <div class="af-card" style="padding:11px;margin-bottom:9px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
@@ -224,19 +143,6 @@ window.__omnikeyOpenTelegramHub = async () => {
         <input type="checkbox" id="tgBotToggle" ${botStatus?.linked ? 'checked' : ''} style="width:20px;height:20px">
       </div>
       ${st.activeAddr ? `<div class="mini-muted" style="font-size:11px">বর্তমান মেইল: <code>${esc(st.activeAddr)}</code></div>` : ''}
-    </div>
-
-    <div class="af-card" style="padding:11px;margin-bottom:9px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
-        <b style="font-size:13px">☁️ Telegram CloudStorage সিঙ্ক</b>
-        <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer">অটো-সিঙ্ক <input type="checkbox" id="tgAutoSyncHub" ${autoOn ? 'checked' : ''}></label>
-      </div>
-      <div class="hint" style="margin-bottom:8px">সবশেষ Telegram Cloud ব্যাকআপ: <b>${meta?.at ? new Date(meta.at).toLocaleString('bn-BD') : 'এখনো নেই'}</b></div>
-      <div class="field" style="margin-bottom:7px"><input id="tgCloudPass" type="password" value="${esc(savedPass)}" placeholder="এনক্রিপশন পাসফ্রেজ (৮+ অক্ষর)"></div>
-      <div class="row" style="margin:0">
-        <button class="btn sm primary" id="tgCloudSave">☁️ Cloud-এ সেভ</button>
-        <button class="btn sm" id="tgCloudLoad">📥 Cloud থেকে রিস্টোর</button>
-      </div>
     </div>
 
     <div class="switch"><span>🛡 মোবাইল Telegram Biometric আনলক</span><input type="checkbox" id="tgBioTog" ${bioOn ? 'checked' : ''}></div>
@@ -252,32 +158,6 @@ window.__omnikeyOpenTelegramHub = async () => {
       e.target.checked = !e.target.checked;
       toast(err.message || 'বট সেটআপ ব্যর্থ');
     }
-  };
-
-  m.el.querySelector('#tgAutoSyncHub').onchange = (e) => {
-    window.__omnikeyTgSync.setAutoSync(e.target.checked);
-    toast(e.target.checked ? 'Telegram Cloud অটো-সিঙ্ক চালু ✅' : 'অটো-সিঙ্ক বন্ধ');
-  };
-
-  m.el.querySelector('#tgCloudSave').onclick = async () => {
-    const p = m.el.querySelector('#tgCloudPass').value;
-    try {
-      await window.__omnikeyTgSync.backupNow(p);
-      tg()?.haptic?.('success');
-      m.close();
-      toast('☁️ Telegram Cloud-এ পূর্ণ ব্যাকআপ সেভ হয়েছে ✅');
-    } catch (err) { toast(err.message || 'Cloud সেভ ব্যর্থ'); }
-  };
-
-  m.el.querySelector('#tgCloudLoad').onclick = async () => {
-    const p = m.el.querySelector('#tgCloudPass').value;
-    try {
-      const { rep } = await window.__omnikeyTgSync.restoreNow(p);
-      tg()?.haptic?.('success');
-      m.close();
-      toast(`✅ Cloud থেকে রিস্টোর সম্পন্ন (+${rep.addedAuthPro} 2FA) — রিলোড হচ্ছে`);
-      setTimeout(() => location.reload(), 700);
-    } catch (err) { toast(err.message || 'ভুল পাসফ্রেজ বা ডেটা ত্রুটি'); }
   };
 
   m.el.querySelector('#tgBioTog').onchange = async (e) => {

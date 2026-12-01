@@ -3,11 +3,24 @@
 (function () {
   'use strict';
 
-  // Handle OAuth popup redirect callback back to opener
+  // Handle OAuth popup/tab redirect callback back to Mini App (works even if COOP severs window.opener)
   try {
-    if (window.opener && window.opener !== window && (/[#&](access_token|error)=/.test(location.hash) || /[?&](code|error)=/.test(location.search))) {
-      window.opener.postMessage({ __omOAuthReturnUrl: location.href }, location.origin);
-      window.close();
+    const isOAuthReturn = /[#&](access_token|error)=/.test(location.hash) || /[?&](code|error)=/.test(location.search);
+    const hasOpener = Boolean(window.opener && window.opener !== window);
+    const hasPending = Boolean(localStorage.getItem('__om_oauth_pending_v1'));
+    if (isOAuthReturn && (hasOpener || (window.top === window && hasPending))) {
+      const payload = { __omOAuthReturnUrl: location.href, at: Date.now() };
+      try { if (hasOpener) window.opener.postMessage(payload, location.origin); } catch (_) {}
+      try {
+        const ch = new BroadcastChannel('om_oauth_v1');
+        ch.postMessage(payload);
+        ch.close();
+      } catch (_) {}
+      try { localStorage.setItem('__om_oauth_ret_v1', JSON.stringify({ url: location.href, at: Date.now() })); } catch (_) {}
+      document.addEventListener('DOMContentLoaded', () => {
+        document.body.innerHTML = '<div style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#151311;color:#fff;text-align:center;padding:24px"><div><h2 style="margin:0 0 8px">✅ Google লগইন সম্পন্ন!</h2><p style="opacity:.8;margin:0">এই ট্যাবটি স্বয়ংক্রিয়ভাবে বন্ধ না হলে ম্যানুয়ালি বন্ধ করে OMNIKEY-তে ফিরে যান।</p></div></div>';
+      });
+      setTimeout(() => { try { window.close(); } catch (_) {} }, 180);
       return;
     }
   } catch (_) {}
@@ -232,30 +245,80 @@
           return;
         }
         chromeShim.runtime.lastError = null;
-        const w = window.open(url, 'omnikey_oauth', 'width=500,height=680');
-        if (!w) {
+        const startedAt = Date.now();
+        try {
+          localStorage.removeItem('__om_oauth_ret_v1');
+          localStorage.setItem('__om_oauth_pending_v1', String(startedAt));
+        } catch (_) {}
+
+        let opened = false;
+        try {
+          const w = window.open(url, 'omnikey_oauth', 'width=520,height=700');
+          if (w) opened = true;
+        } catch (_) {}
+        if (!opened) {
           openExternal(url);
-          chromeShim.runtime.lastError = { message: 'Popup blocked — অনুগ্রহ করে ব্রাউজারে পপআপ অনুমতি দিন অথবা .omnikey ফাইল / Telegram Cloud ব্যবহার করুন' };
-          cb?.(undefined);
-          return;
         }
+
         let done = false;
-        const onMsg = (ev) => {
-          if (ev.origin !== location.origin || !ev.data?.__omOAuthReturnUrl) return;
+        let bc = null;
+        let poll = null;
+        let timeoutId = null;
+
+        const finish = (retUrl, errMsg) => {
+          if (done) return;
           done = true;
           window.removeEventListener('message', onMsg);
+          window.removeEventListener('storage', onStorage);
+          try { bc?.close(); } catch (_) {}
           clearInterval(poll);
-          cb?.(ev.data.__omOAuthReturnUrl);
-        };
-        window.addEventListener('message', onMsg);
-        const poll = setInterval(() => {
-          if (w.closed && !done) {
-            clearInterval(poll);
-            window.removeEventListener('message', onMsg);
-            chromeShim.runtime.lastError = { message: 'সাইন-ইন বাতিল হয়েছে' };
+          clearTimeout(timeoutId);
+          try { localStorage.removeItem('__om_oauth_pending_v1'); } catch (_) {}
+          if (retUrl) {
+            chromeShim.runtime.lastError = null;
+            cb?.(retUrl);
+          } else {
+            chromeShim.runtime.lastError = { message: errMsg || 'সাইন-ইন সম্পন্ন হয়নি — Redirect URI সেটআপ যাচাই করুন' };
             cb?.(undefined);
           }
-        }, 400);
+        };
+
+        const onMsg = (ev) => {
+          if (ev.origin !== location.origin || !ev.data?.__omOAuthReturnUrl) return;
+          finish(ev.data.__omOAuthReturnUrl);
+        };
+        const onStorage = (ev) => {
+          if (ev.key !== '__om_oauth_ret_v1' || !ev.newValue) return;
+          try {
+            const p = JSON.parse(ev.newValue);
+            if (p?.url && Number(p.at || 0) >= startedAt) finish(p.url);
+          } catch (_) {}
+        };
+        window.addEventListener('message', onMsg);
+        window.addEventListener('storage', onStorage);
+        try {
+          bc = new BroadcastChannel('om_oauth_v1');
+          bc.onmessage = (ev) => {
+            if (ev.data?.__omOAuthReturnUrl) finish(ev.data.__omOAuthReturnUrl);
+          };
+        } catch (_) {}
+
+        poll = setInterval(() => {
+          try {
+            const raw = localStorage.getItem('__om_oauth_ret_v1');
+            if (raw) {
+              const p = JSON.parse(raw);
+              if (p?.url && Number(p.at || 0) >= startedAt) {
+                localStorage.removeItem('__om_oauth_ret_v1');
+                finish(p.url);
+              }
+            }
+          } catch (_) {}
+        }, 450);
+
+        timeoutId = setTimeout(() => {
+          finish(undefined, 'লগইন টাইম-আউট — পপআপ/Redirect URI কনফিগারেশন পরীক্ষা করুন');
+        }, 120000);
       },
     },
   };

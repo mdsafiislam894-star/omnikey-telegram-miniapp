@@ -90,6 +90,11 @@ export async function openSync(ctx) {
   const hasPass = !!sync.getPassphrase();
   const meta = sync.getSyncMeta();
   const redirectUri = drive.getRedirectUri();
+  const jsOrigin = (() => { try { return new URL(redirectUri).origin; } catch { return location.origin; } })();
+  const isTgEnv = Boolean(window.__omnikeyTg);
+  const tgMeta = isTgEnv ? await window.__omnikeyTg.getCloudBackupMeta?.().catch(() => null) : null;
+  const tgAutoOn = Boolean(window.__omnikeyTgSync?.isAutoSync?.());
+  const tgPassPrefill = sync.getPassphrase() || '';
   const permActive = await drive.hasOAuthRefreshToken().catch(() => false);
   const savedSecret = await drive.loadOAuthClientSecret().catch(() => '');
   const health = await drive.getTokenHealth().catch(() => ({ hasRefreshToken: permActive, hasValidToken: false, remainingMin: 0 }));
@@ -109,41 +114,97 @@ export async function openSync(ctx) {
       ${syncLogs.length ? `<div style="margin-top:6px;font-size:11px;max-height:110px;overflow:auto"><b>সর্বশেষ লগ:</b>${syncLogs.slice(0, 8).map((l) => `<div style="display:flex;justify-content:space-between;padding:2px 0"><span>${l.ok ? '✅' : '⚠️'} ${esc(l.note || l.kind || 'sync')}</span><span>${l.at ? new Date(l.at).toLocaleTimeString('bn-BD') : ''}</span></div>`).join('')}</div>` : ''}
     </details>` : '';
 
+  const tgCloudCard = isTgEnv ? `
+    <div class="af-card" style="padding:11px;margin:10px 0">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px">
+        <b style="font-size:13px">☁️ Telegram Cloud সিঙ্ক (Google ছাড়াই)</b>
+        <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer">অটো-সিঙ্ক <input type="checkbox" id="tgAutoSyncTog" ${tgAutoOn ? 'checked' : ''}></label>
+      </div>
+      <div class="hint" style="margin-bottom:8px">সবশেষ Telegram Cloud: <b>${tgMeta?.at ? new Date(tgMeta.at).toLocaleString('bn-BD') : 'এখনো নেই'}</b><br>একই এনক্রিপ্টেড ফরম্যাটে সব 2FA, Vault, Safi ও Mail এখানেই ব্যাকআপ থাকবে।</div>
+      <div class="field" style="margin-bottom:7px"><input id="tgCloudPassSync" type="password" value="${esc(tgPassPrefill)}" placeholder="সিঙ্ক পাসফ্রেজ (৮+ অক্ষর — Google Sync-এর সাথে মিল রাখতে পারেন)"></div>
+      <div class="row" style="margin:0">
+        <button class="btn sm primary" id="tgSyncSave">☁️ Telegram-এ সেভ</button>
+        <button class="btn sm" id="tgSyncLoad">📥 রিস্টোর করুন</button>
+      </div>
+    </div>` : '';
+
   const permBox = `
-    <details class="glass-details" ${!permActive ? 'open' : ''} style="margin-top:8px">
-      <summary>${ic('lock')} ${permActive ? 'পার্মানেন্ট লগইন সক্রিয় ✅' : 'পার্মানেন্ট লগইন সেটআপ (PC রিস্টার্ট / Gmail রিমুভেও থাকবে)'}</summary>
-      <p class="hint" style="margin-top:6px">Google Cloud Console → Credentials → আপনার Web Client ID থেকে <b>Client secret</b> একবার এখানে সেভ করে Google দিয়ে লগইন করলেই আজীবন অফলাইন রিফ্রেশ টোকেন চালু থাকবে।</p>
+    <details class="glass-details" ${(!user || !permActive) ? 'open' : ''} style="margin-top:8px">
+      <summary>${ic('lock')} ${permActive ? 'পার্মানেন্ট লগইন ও Redirect গাইড ✅' : 'Google Sync সেটআপ গাইড (Extension ⇄ Telegram ২-মুখী সিঙ্ক)'}</summary>
+      <p class="hint" style="margin-top:6px">পিসির Extension ও Telegram অ্যাপ একসাথে সিঙ্ক করতে আপনার <b>Google Cloud Console → Credentials → Web Client</b>-এ নিচের <b>২টি URL</b> যোগ করে সেভ করুন (নাহলে <code>redirect_uri_mismatch / blocked</code> দেখাবে):</p>
+      <div style="font-size:11px;margin-top:5px"><b>১. Authorized JavaScript origin:</b></div>
+      <div class="secret" style="font-size:11px;margin:4px 0">${esc(jsOrigin)}</div>
+      <button class="btn sm" id="copyOrigin">${ic('copy','sm')} Origin কপি</button>
+      <div style="font-size:11px;margin-top:7px"><b>২. Authorized Redirect URI:</b></div>
+      <div class="secret" id="rUri" style="font-size:11px;margin:4px 0">${esc(redirectUri)}</div>
+      <div class="row" style="margin:4px 0 8px">
+        <button class="btn sm" id="copyUri">${ic('copy','sm')} Redirect URI কপি</button>
+        ${isTgEnv ? `<button class="btn sm" id="openExtBrowser">🌐 ব্রাউজারে খুলুন</button>` : ''}
+      </div>
+      <p class="hint" style="margin-top:4px">পার্মানেন্ট অফলাইন রিফ্রেশ টোকেনের জন্য Web Client-এর <b>Client secret</b> নিচে সেভ করে লগইন করুন:</p>
       <div class="row" style="margin-top:6px">
         <input id="oauthSec" type="password" value="${esc(savedSecret)}" placeholder="GOCSPX-...">
         <button class="btn sm primary" id="saveSec" style="flex:none">সেভ</button>
       </div>
-      <div class="secret" id="rUri" style="font-size:11px;margin:8px 0 6px">${esc(redirectUri)}</div>
-      <button class="btn sm" id="copyUri">${ic('copy','sm')} Redirect URI কপি</button>
     </details>`;
 
   const m = openModal(user && hasPass ? `
-    <h3>${ic('cloud')} Google ব্যাকআপ ও সিঙ্ক</h3>
+    <h3>${ic('cloud')} ডুয়াল ক্লাউড ব্যাকআপ ও সিঙ্ক</h3>
+    ${tgCloudCard}
     <div class="user-card">
       ${user.picture ? `<img class="user-pic lg" src="${esc(user.picture)}" alt="">` : ''}
       <div class="info"><div class="issuer">${esc(user.name || user.email)}</div><div class="name">${esc(user.email)}</div></div>
-      <span class="status-pill">${permActive ? 'পার্মানেন্ট ✅' : 'সিঙ্ক চালু'}</span>
+      <span class="status-pill">${permActive ? 'Google পার্মানেন্ট ✅' : 'Google চালু'}</span>
     </div>
-    <p class="hint">সর্বশেষ সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
-    ${permActive ? 'অফলাইন রিফ্রেশ টোকেন চালু আছে — ব্রাউজার বন্ধ, PC রিস্টার্ট বা Gmail রিমুভ করলেও লগইন ও অটো-সিঙ্ক চলতে থাকবে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
+    <p class="hint">সর্বশেষ Google সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
+    ${permActive ? 'Extension ও Telegram অ্যাপের মধ্যে ২-মুখী Google অটো-সিঙ্ক চালু আছে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
     ${healthHtml}
-    <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই সব সিঙ্ক করুন</button>
+    <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই Google ও সব সিঙ্ক করুন</button>
     ${!permActive ? `<button class="btn block" id="reconn">${ic('key','sm')} পার্মানেন্ট টোকেন অ্যাক্টিভেট করুন</button>` : ''}
     <button class="btn block" id="pass">${ic('key','sm')} পাসফ্রেজ পরিবর্তন</button>
     ${activityHtml}
     ${permBox}
-    <button class="btn danger block" id="out" style="margin-top:8px">সাইন-আউট</button>` : `
-    <h3>${ic('cloud')} Google দিয়ে সবকিছু সিঙ্ক</h3>
-    <p class="hint">একবার <b>Continue with Google</b> চাপলে আপনার <b>2FA কোড, Vault পাসওয়ার্ড, Auto Fill ও Mail</b> সবকিছু অটো-ব্যাকআপ এবং রিস্টোর হয়ে যাবে।</p>
-    <button class="btn google-btn block" id="in">${GOOGLE_G_SVG}<span>Continue with Google</span></button>
+    <button class="btn danger block" id="out" style="margin-top:8px">Google সাইন-আউট</button>` : `
+    <h3>${ic('cloud')} ব্যাকআপ ও সিঙ্ক (Google + Telegram)</h3>
+    ${tgCloudCard}
+    <div class="af-card" style="padding:11px;margin-top:6px">
+      <b style="font-size:13px;display:block;margin-bottom:4px">🔁 Google Drive সিঙ্ক (Extension ⇄ Telegram)</b>
+      <p class="hint" style="margin-bottom:8px">একই Google অ্যাকাউন্ট ও পাসফ্রেজ ব্যবহার করলে Extension এবং Telegram App-এ যা সেভ করবেন <b>দুইটাই অটো-সিঙ্ক</b> হবে।</p>
+      <button class="btn google-btn block" id="in">${GOOGLE_G_SVG}<span>Continue with Google</span></button>
+    </div>
     ${permBox}`);
 
   const q = (s) => m.el.querySelector(s);
+  if (q('#copyOrigin')) q('#copyOrigin').onclick = async () => { await copyText(jsOrigin); toast('Origin কপি হয়েছে ✓'); };
   if (q('#copyUri')) q('#copyUri').onclick = async () => { await copyText(redirectUri); toast('Redirect URI কপি হয়েছে ✓'); };
+  if (q('#openExtBrowser')) q('#openExtBrowser').onclick = () => { window.__omnikeyTg?.openExternal?.(redirectUri); toast('সিস্টেম ব্রাউজারে খোলা হচ্ছে — সেখানে Google লগইন করুন'); };
+  if (q('#tgAutoSyncTog')) q('#tgAutoSyncTog').onchange = (e) => {
+    window.__omnikeyTgSync?.setAutoSync?.(e.target.checked);
+    toast(e.target.checked ? 'Telegram Cloud অটো-সিঙ্ক চালু হয়েছে ✅' : 'Telegram অটো-সিঙ্ক বন্ধ');
+  };
+  if (q('#tgSyncSave')) q('#tgSyncSave').onclick = async () => {
+    const p = q('#tgCloudPassSync')?.value || '';
+    try {
+      await window.__omnikeyTgSync.backupNow(p, ctx.vault);
+      if (p.length >= 8 && !sync.getPassphrase()) sync.setPassphrase(p);
+      ctx.refreshSyncDot?.();
+      window.__omnikeyTg?.haptic?.('success');
+      m.close();
+      toast('☁️ Telegram Cloud-এ পূর্ণ ব্যাকআপ সেভ হয়েছে ✅');
+    } catch (err) { toast(err.message || 'Telegram Cloud সেভ ব্যর্থ'); }
+  };
+  if (q('#tgSyncLoad')) q('#tgSyncLoad').onclick = async () => {
+    const p = q('#tgCloudPassSync')?.value || '';
+    try {
+      const res = await window.__omnikeyTgSync.restoreNow(p, ctx.vault, (v) => { ctx.vault = v; ctx.commit?.(); });
+      if (p.length >= 8) sync.setPassphrase(p);
+      ctx.refreshSyncDot?.();
+      window.__omnikeyTg?.haptic?.('success');
+      m.close();
+      toast(`✅ Telegram Cloud থেকে রিস্টোর সম্পন্ন (+${res.rep?.addedAuthPro || 0} 2FA) — রিলোড হচ্ছে`);
+      setTimeout(() => location.reload(), 700);
+    } catch (err) { toast(err.message || 'ভুল পাসফ্রেজ বা ডেটা ত্রুটি'); }
+  };
   if (q('#saveSec')) q('#saveSec').onclick = async () => {
     const val = q('#oauthSec').value.trim();
     await drive.saveOAuthClientSecret(val);
@@ -160,12 +221,18 @@ export async function openSync(ctx) {
     if (val) await drive.saveOAuthClientSecret(val);
     try { await drive.signIn(true); m.close(); await afterSignIn(ctx); } catch (e) { toast(e.message); }
   };
-  if (q('#now')) q('#now').onclick = async () => { m.close(); await ctx.doSync(true); };
+  if (q('#now')) q('#now').onclick = async () => {
+    m.close();
+    await ctx.doSync(true);
+    if (window.__omnikeyTgSync?.isAutoSync?.()) {
+      window.__omnikeyTgSync.backupNow(sync.getPassphrase(), ctx.vault).catch(() => {});
+    }
+  };
   if (q('#pass')) q('#pass').onclick = () => { m.close(); askPassphrase(ctx, 'change'); };
   if (q('#out')) q('#out').onclick = async () => {
     m.close();
-    if (await confirmDialog('সাইন-আউট?', 'এই এক্সটেনশনের কোডগুলো থাকবে, শুধু অটো-ব্যাকআপ বন্ধ হবে।', 'সাইন-আউট')) {
-      drive.signOut(); sync.clearPassphrase(); ctx.refreshSyncDot(); toast('সাইন-আউট হয়েছে');
+    if (await confirmDialog('সাইন-আউট?', 'এই অ্যাপের কোডগুলো থাকবে, শুধু Google অটো-ব্যাকআপ বন্ধ হবে (Telegram Cloud সক্রিয় থাকবে)।', 'সাইন-আউট')) {
+      drive.signOut(); sync.clearPassphrase(); ctx.refreshSyncDot(); toast('Google সাইন-আউট হয়েছে');
     }
   };
 }

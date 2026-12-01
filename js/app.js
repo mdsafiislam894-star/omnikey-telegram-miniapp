@@ -106,13 +106,15 @@ async function hashPin(pin) {
 function refreshSyncDot(state) {
   const dot = $('#syncDot');
   const user = drive.getUser();
-  const signedIn = !!user && !!sync.getPassphrase();
+  const tgOn = Boolean(window.__omnikeyTgSync?.isAutoSync?.() && sync.getPassphrase());
+  const signedIn = (!!user && !!sync.getPassphrase()) || tgOn;
   dot.className = 'dot ' + (state || (signedIn ? 'on' : 'off'));
   const iconEl = $('#syncIcon');
   if (iconEl) {
     iconEl.innerHTML = user?.picture ? `<img class="user-pic" src="${esc(user.picture)}" alt="">` : ICONS.cloud;
   }
 }
+window.__omnikeyRefreshSyncDot = refreshSyncDot;
 
 
 async function syncMailClientIdWithVault() {
@@ -269,6 +271,9 @@ async function doSync(manual = false) {
         await sync.syncUnifiedNow(ctx, { restoreTempMailClientId: true });
       }
       await syncMailClientIdWithVault();
+      if (window.__omnikeyTgSync?.isAutoSync?.() && sync.getPassphrase()) {
+        window.__omnikeyTgSync.backupNow(sync.getPassphrase(), vault).catch(() => {});
+      }
       render();
       refreshSyncDot();
       if (currentTab === 'autofill') autofillController.activate();
@@ -288,6 +293,7 @@ function commit() {
   render();
   sync.scheduleSync(() => vault, async (r) => { vault = r.vault; await syncMailClientIdWithVault(); render(); refreshSyncDot(); },
     (e) => { refreshSyncDot('err'); toast('অটো-ব্যাকআপ ব্যর্থ: ' + e.message); });
+  window.__omnikeyTgSync?.scheduleAutoBackup?.(() => vault);
 }
 
 function startReorder() {

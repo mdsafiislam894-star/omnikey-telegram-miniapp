@@ -1,9 +1,9 @@
-﻿<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Information Â· Safi Assistant</title><script src="../js/telegram-web-shim.js?v=1107"></script><script src="theme-boot.js"></script><link rel="stylesheet" href="../css/themes.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="theme-map.css"></head>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>My Information · Safi Assistant</title><script src="../js/telegram-web-shim.js?v=1107"></script><script src="theme-boot.js"></script><link rel="stylesheet" href="../css/themes.css"><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="theme-map.css"></head>
 <body class="profile-page"><div class="shell">
 <aside class="side">
-  <div><span class="mini" aria-hidden="true" style="display:block;margin-bottom:10px"></span><h1>My Information<br><span style="font-size:17px;color:var(--muted)">à¦†à¦®à¦¾à¦° à¦¤à¦¥à§à¦¯</span></h1></div>
-  <p class="hint">English and à¦¬à¦¾à¦‚à¦²à¦¾ values are stored separately and never substituted for each other. The extension uses local browser storage, which is not encrypted. Exports contain sensitive personal information; keep them private.</p>
+  <div><span class="mini" aria-hidden="true" style="display:block;margin-bottom:10px"></span><h1>My Information<br><span style="font-size:17px;color:var(--muted)">আমার তথ্য</span></h1></div>
+  <p class="hint">English and বাংলা values are stored separately and never substituted for each other. The extension uses local browser storage, which is not encrypted. Exports contain sensitive personal information; keep them private.</p>
   <nav class="nav" id="nav" aria-label="Sections"></nav>
 </aside>
 <main class="main">
@@ -11,14 +11,14 @@
     <div class="stat"><strong id="total">0</strong><span>Profile fields</span></div>
     <div class="stat"><strong id="complete">0</strong><span>Fields with any value</span></div>
     <div class="stat"><strong id="enCount">0</strong><span>English values</span></div>
-    <div class="stat"><strong id="bnCount">0</strong><span>à¦¬à¦¾à¦‚à¦²à¦¾ values</span></div>
+    <div class="stat"><strong id="bnCount">0</strong><span>বাংলা values</span></div>
     <div class="stat"><strong id="warnCount">0</strong><span>Need attention</span></div>
   </div>
   <div class="bar">
     <input id="search" type="search" aria-label="Search information field" placeholder="Search profile fields">
-    <select id="view" aria-label="Show fields" style="width:auto"><option value="all">All fields</option><option value="attention">Needs attention</option><option value="missing-en">Missing English</option><option value="missing-bn">Missing à¦¬à¦¾à¦‚à¦²à¦¾</option></select>
+    <select id="view" aria-label="Show fields" style="width:auto"><option value="all">All fields</option><option value="attention">Needs attention</option><option value="missing-en">Missing English</option><option value="missing-bn">Missing বাংলা</option></select>
     <button id="save" class="btn primary" title="Ctrl+S">Save changes</button>
-    <button id="syncDigits" class="btn" title="Fill à¦¬à¦¾à¦‚à¦²à¦¾ digits from the English numbers">Sync à¦¬à¦¾à¦‚à¦²à¦¾ digits</button>
+    <button id="syncDigits" class="btn" title="Fill বাংলা digits from the English numbers">Sync বাংলা digits</button>
     <button id="export" class="btn">Export backup</button>
     <button id="import" class="btn">Import backup</button>
     <input id="backupFile" type="file" accept=".json,application/json" hidden>

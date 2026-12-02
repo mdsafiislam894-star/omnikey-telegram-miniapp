@@ -1,9 +1,9 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="bn">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>OMNIKEY MAX â€” Telegram Web App</title>
+  <title>OMNIKEY MAX — Telegram Web App</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="js/telegram-web-shim.js?v=1107"></script>
@@ -21,9 +21,9 @@
     <div class="lock-box">
       <img class="lock-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="76" height="76">
       <h2>OMNIKEY</h2>
-      <p id="lockMsg">PIN à¦¦à¦¿à¦¨</p>
-      <input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="â€¢â€¢â€¢â€¢">
-      <button id="lockBtn" class="btn primary block">à¦†à¦¨à¦²à¦•</button>
+      <p id="lockMsg">PIN দিন</p>
+      <input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••">
+      <button id="lockBtn" class="btn primary block">আনলক</button>
     </div>
   </div>
 
@@ -33,24 +33,24 @@
       <img class="brand-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="38" height="38" style="object-fit:cover">
       <div class="brand-text">
         <span class="brand-name">OMNIKEY</span>
-        <span class="brand-tag">MAX Â· CLOUD</span>
+        <span class="brand-tag">MAX · CLOUD</span>
       </div>
     </div>
     <div class="top-actions">
-      <button id="palBtn" class="icon-btn" title="à¦•à¦®à¦¾à¦¨à§à¦¡ à¦ªà§à¦¯à¦¾à¦²à§‡à¦Ÿ (Ctrl+K)" aria-label="à¦•à¦®à¦¾à¦¨à§à¦¡ à¦ªà§à¦¯à¦¾à¦²à§‡à¦Ÿ">
+      <button id="palBtn" class="icon-btn" title="কমান্ড প্যালেট (Ctrl+K)" aria-label="কমান্ড প্যালেট">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
       </button>
-      <button id="sideBtn" class="icon-btn" title="à¦¸à¦¾à¦‡à¦¡ à¦ªà§à¦¯à¦¾à¦¨à§‡à¦²à§‡ à¦–à§à¦²à§à¦¨" aria-label="à¦¸à¦¾à¦‡à¦¡ à¦ªà§à¦¯à¦¾à¦¨à§‡à¦²">
+      <button id="sideBtn" class="icon-btn" title="সাইড প্যানেলে খুলুন" aria-label="সাইড প্যানেল">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M14.5 4.5v15"/></svg>
       </button>
-      <button id="paletteBtn" class="icon-btn" title="à¦…à§à¦¯à¦¾à¦ªà¦¿à¦¯à¦¼à¦¾à¦°à§‡à¦¨à§à¦¸ â€” à¦¥à¦¿à¦® à¦“ à¦¡à¦¾à¦°à§à¦•/à¦²à¦¾à¦‡à¦Ÿ" aria-label="à¦ªà§à¦¯à¦¾à¦²à§‡à¦Ÿ">
+      <button id="paletteBtn" class="icon-btn" title="অ্যাপিয়ারেন্স — থিম ও ডার্ক/লাইট" aria-label="প্যালেট">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle class="fill" cx="9" cy="10" r="1.2"/><circle class="fill" cx="13" cy="8.5" r="1.2"/><circle class="fill" cx="15.5" cy="12" r="1.2"/><circle class="fill" cx="11.5" cy="15.5" r="1.4"/></svg>
       </button>
-      <button id="themeBtn" class="icon-btn" title="à¦¡à¦¾à¦°à§à¦•/à¦²à¦¾à¦‡à¦Ÿ à¦®à§‹à¦¡" aria-label="à¦¥à¦¿à¦®"></button>
-      <button id="syncBtn" class="icon-btn" title="Google à¦¬à§à¦¯à¦¾à¦•à¦†à¦ª à¦“ à¦¸à¦¿à¦™à§à¦•" aria-label="à¦¸à¦¿à¦™à§à¦•">
+      <button id="themeBtn" class="icon-btn" title="ডার্ক/লাইট মোড" aria-label="থিম"></button>
+      <button id="syncBtn" class="icon-btn" title="Google ব্যাকআপ ও সিঙ্ক" aria-label="সিঙ্ক">
         <span id="syncIcon"></span><span id="syncDot" class="dot off"></span>
       </button>
-      <button id="menuBtn" class="icon-btn" title="à¦®à§‡à¦¨à§" aria-label="à¦®à§‡à¦¨à§">
+      <button id="menuBtn" class="icon-btn" title="মেনু" aria-label="মেনু">
         <svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><circle class="fill" cx="12" cy="5.5" r="1.4"/><circle class="fill" cx="12" cy="12" r="1.4"/><circle class="fill" cx="12" cy="18.5" r="1.4"/></svg>
       </button>
     </div>
@@ -59,38 +59,38 @@
   <!-- VIEW 1: Authenticator Pro -->
   <section id="authView" class="view">
     <div class="searchbar">
-      <input id="search" type="search" placeholder="à¦–à§à¦à¦œà§à¦¨ (à¦¨à¦¾à¦®, à¦‡à¦®à§‡à¦‡à¦², à¦—à§à¦°à§à¦ª)â€¦  ( / )" autocomplete="off">
-      <select id="sort" title="à¦¸à¦¾à¦œà¦¾à¦¨">
-        <option value="manual">à¦®à§à¦¯à¦¾à¦¨à§à¦¯à¦¼à¦¾à¦²</option>
-        <option value="issuer">Aâ€“Z</option>
-        <option value="recent">à¦¨à¦¤à§à¦¨</option>
+      <input id="search" type="search" placeholder="খুঁজুন (নাম, ইমেইল, গ্রুপ)…  ( / )" autocomplete="off">
+      <select id="sort" title="সাজান">
+        <option value="manual">ম্যানুয়াল</option>
+        <option value="issuer">A–Z</option>
+        <option value="recent">নতুন</option>
       </select>
     </div>
 
     <div id="nxQuickStrip" class="nx-qstrip">
-      <button type="button" id="qTabQr" class="nx-qpill" title="à¦¬à¦°à§à¦¤à¦®à¦¾à¦¨ à¦Ÿà§à¦¯à¦¾à¦¬à§‡à¦° QR à§§-à¦•à§à¦²à¦¿à¦•à§‡ à¦¸à§à¦•à§à¦¯à¦¾à¦¨"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/></svg>à¦¸à§à¦•à§à¦°à¦¿à¦¨ QR</button>
-      <button type="button" id="qRecVault" class="nx-qpill" title="à¦¸à¦¬ à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿà§‡à¦° à¦°à¦¿à¦•à¦­à¦¾à¦°à¦¿ à¦•à§‹à¦¡"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.6"/><path d="M10.6 12.4L19 4M16 7l3 3M13.5 9.5l2 2"/></svg>à¦°à¦¿à¦•à¦­à¦¾à¦°à¦¿</button>
-      <button type="button" id="qPassGen" class="nx-qpill" title="à¦¶à¦•à§à¦¤à¦¿à¦¶à¦¾à¦²à§€ à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡ à¦¤à§ˆà¦°à¦¿"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.2 13.2h5.6l-1 8 8.2-10.4h-5.6z"/></svg>à¦ªà¦¾à¦¸à¦“à¦¯à¦¼à¦¾à¦°à§à¦¡</button>
-      <button type="button" id="qQuickAdd" class="nx-qpill primary" title="à¦¯à§‡à¦•à§‹à¦¨à§‹ 2FA à¦•à§€ à¦¯à§‹à¦— à¦•à¦°à§à¦¨"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>à¦•à§€ à¦¯à§‹à¦—</button>
+      <button type="button" id="qTabQr" class="nx-qpill" title="বর্তমান ট্যাবের QR ১-ক্লিকে স্ক্যান"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/></svg>স্ক্রিন QR</button>
+      <button type="button" id="qRecVault" class="nx-qpill" title="সব অ্যাকাউন্টের রিকভারি কোড"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="3.6"/><path d="M10.6 12.4L19 4M16 7l3 3M13.5 9.5l2 2"/></svg>রিকভারি</button>
+      <button type="button" id="qPassGen" class="nx-qpill" title="শক্তিশালী পাসওয়ার্ড তৈরি"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.2 13.2h5.6l-1 8 8.2-10.4h-5.6z"/></svg>পাসওয়ার্ড</button>
+      <button type="button" id="qQuickAdd" class="nx-qpill primary" title="যেকোনো 2FA কী যোগ করুন"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>কী যোগ</button>
     </div>
 
     <nav id="groups" class="chips"></nav>
     <div id="siteBar" class="site-bar hidden"></div>
 
     <div id="reorderBar" class="reorder-bar hidden">
-      <span class="reorder-hint"><svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5"/></svg>à¦‰à¦ªà¦°à§‡ / à¦¨à¦¿à¦šà§‡ à¦¬à¦¾à¦Ÿà¦¨ à¦šà§‡à¦ªà§‡ à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦¸à¦¾à¦œà¦¾à¦¨</span>
-      <button id="reorderDoneBtn" class="btn primary sm">à¦¸à¦®à§à¦ªà¦¨à§à¦¨</button>
+      <span class="reorder-hint"><svg class="ico-svg sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5"/></svg>উপরে / নিচে বাটন চেপে অ্যাকাউন্ট সাজান</span>
+      <button id="reorderDoneBtn" class="btn primary sm">সম্পন্ন</button>
     </div>
 
     <main id="list" class="list"></main>
 
     <div id="empty" class="empty hidden">
       <img class="empty-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="80" height="80">
-      <h3>à¦•à§‹à¦¨à§‹ à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦¨à§‡à¦‡</h3>
-      <p>à¦¨à¦¿à¦šà§‡à¦° <b>+</b> à¦šà§‡à¦ªà§‡ à¦¬à¦°à§à¦¤à¦®à¦¾à¦¨ à¦Ÿà§à¦¯à¦¾à¦¬à§‡à¦° QR à¦¸à§à¦•à§à¦¯à¦¾à¦¨ à¦•à¦°à§à¦¨ à¦…à¦¥à¦¬à¦¾ Google Authenticator à¦¥à§‡à¦•à§‡ à¦‡à¦®à¦ªà§‹à¦°à§à¦Ÿ à¦•à¦°à§à¦¨à¥¤</p>
+      <h3>কোনো অ্যাকাউন্ট নেই</h3>
+      <p>নিচের <b>+</b> চেপে বর্তমান ট্যাবের QR স্ক্যান করুন অথবা Google Authenticator থেকে ইমপোর্ট করুন।</p>
     </div>
 
-    <button id="fab" class="fab" title="à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦¯à§‹à¦— à¦•à¦°à§à¦¨" aria-label="à¦…à§à¦¯à¦¾à¦•à¦¾à¦‰à¦¨à§à¦Ÿ à¦¯à§‹à¦— à¦•à¦°à§à¦¨">
+    <button id="fab" class="fab" title="অ্যাকাউন্ট যোগ করুন" aria-label="অ্যাকাউন্ট যোগ করুন">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
     </button>
   </section>
@@ -105,7 +105,7 @@
   <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html" title="OMNIKEY Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
 
   <!-- Water-Drop Dock Navigation -->
-  <nav class="dock" id="dock" aria-label="à¦ªà§à¦°à¦§à¦¾à¦¨ à¦¨à§‡à¦­à¦¿à¦—à§‡à¦¶à¦¨">
+  <nav class="dock" id="dock" aria-label="প্রধান নেভিগেশন">
     <svg class="goo-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
         <filter id="goo" x="-20%" y="-60%" width="140%" height="220%" color-interpolation-filters="sRGB">

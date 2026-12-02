@@ -176,6 +176,9 @@
 
   async function persistVault() {
     await C.saveVault(vault, session.key, session.salt, session.storageKey);
+    try { await chrome.storage.local.set({ vkUnifiedDirtyAt: Date.now() }); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'VOLTKEY_DIRTY_SYNC' }, location.origin); } catch (_) {}
     chrome.runtime.sendMessage({ t: 'refresh_badge' }).catch(() => {});
     if (settings && settings.autoCloudSync && session && session.account && session.account.provider === 'google') {
       runAutoSync(false);

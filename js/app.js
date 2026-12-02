@@ -272,7 +272,12 @@ async function doSync(manual = false) {
       }
       const r = await sync.syncNow(vault);
       vault = r.vault;
-      if (!restoredPre || r.status !== 'unchanged') {
+      let unifiedDirty = false;
+      try {
+        const stSync = await chrome.storage?.local?.get?.(['vkUnifiedDirtyAt', 'vkUnifiedLastSyncedAt']);
+        unifiedDirty = Number(stSync?.vkUnifiedDirtyAt || 0) > Number(stSync?.vkUnifiedLastSyncedAt || 0);
+      } catch {}
+      if ((manual && !restoredPre) || (!restoredPre && (r.status !== 'unchanged' || unifiedDirty))) {
         await sync.syncUnifiedNow(ctx, { restoreTempMailClientId: true });
       }
       await syncMailClientIdWithVault();
@@ -833,12 +838,26 @@ if (globalThis.chrome?.runtime?.onMessage) {
     else if (msg?.type === 'VOLTKEY_OPEN_SYNC') openSync(ctx);
   });
 }
+let dirtyUnifiedTimer = null;
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin) return;
   const frameWin = $('#dropkeyFrame')?.contentWindow;
   if (frameWin && e.source !== frameWin) return;
   if (e.data?.type === 'VOLTKEY_CLOSE_POPUP') window.close();
   else if (e.data?.type === 'VOLTKEY_SWITCH_TAB' && e.data?.tab) switchTab(e.data.tab);
+  else if (e.data?.type === 'VOLTKEY_DIRTY_SYNC') {
+    clearTimeout(dirtyUnifiedTimer);
+    dirtyUnifiedTimer = setTimeout(async () => {
+      if (!drive.getUser() || !sync.getPassphrase()) return;
+      try {
+        refreshSyncDot('busy');
+        await sync.syncUnifiedNow(ctx, { restoreTempMailClientId: true });
+        refreshSyncDot();
+      } catch {
+        refreshSyncDot('err');
+      }
+    }, 1500);
+  }
 });
 if (globalThis.chrome?.tabs?.onActivated) {
   let ht; const soon = () => { clearTimeout(ht); ht = setTimeout(refreshHost, 150); };

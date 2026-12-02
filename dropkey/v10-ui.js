@@ -38,33 +38,175 @@
     toast(`${label} (৩০ সেকেন্ড পর অটো-ক্লিয়ার হবে)`);
   }
 
+  function ensureCardStyles() {
+    if (document.getElementById('dk-v10-card-css')) return;
+    const st = document.createElement('style');
+    st.id = 'dk-v10-card-css';
+    st.textContent = `
+      .dk-v10-ov { position:fixed;inset:0;z-index:9999;background:rgba(10,15,32,.62);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:8px; }
+      .dk-v10-sheet { background:var(--surface-solid,var(--surface,#fff));color:var(--text,#0f172a);border:1px solid var(--border,rgba(148,163,184,.32));border-radius:18px;width:100%;max-width:430px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 54px rgba(2,6,23,.38);overflow:hidden; }
+      .dk-v10-head { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border-soft,rgba(148,163,184,.22));background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#2563eb) 8%,transparent),transparent); }
+      .dk-v10-sync-pill { font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft,rgba(37,99,235,.12));color:var(--accent,#2563eb);display:inline-flex;align-items:center;gap:4px;white-space:nowrap; }
+      .dk-v10-sync-pill.syncing { background:rgba(245,158,11,.15);color:#d97706; }
+      .dk-v10-sync-pill.ok { background:rgba(16,185,129,.15);color:#059669; }
+      .dk-v10-body { padding:11px 13px 13px;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:10px; }
+      .dk-mi-tabs { display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none; }
+      .dk-mi-tabs::-webkit-scrollbar { display:none; }
+      .dk-mi-tab { flex:0 0 auto;padding:5px 10px;border-radius:999px;border:1px solid var(--border,rgba(148,163,184,.35));background:transparent;color:var(--text,#0f172a);cursor:pointer;font-size:11px;font-weight:700;transition:all .16s ease;white-space:nowrap; }
+      .dk-mi-tab.on { background:var(--grad-drop,linear-gradient(135deg,#2563eb,#1d4ed8));color:#fff;border-color:transparent;box-shadow:0 4px 12px var(--accent-glow,rgba(37,99,235,.32)); }
+      .dk-card-topbar { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+      .dk-card-add-btn { padding:6px 11px;border-radius:10px;border:none;background:var(--grad-drop,linear-gradient(135deg,#2563eb,#1d4ed8));color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 4px 12px var(--accent-glow,rgba(37,99,235,.28));transition:transform .14s ease; }
+      .dk-card-add-btn:active { transform:scale(.96); }
+      .dk-bank-card { position:relative;border-radius:15px;padding:12px 13px 10px;color:#fff;overflow:hidden;box-shadow:0 10px 24px rgba(2,6,23,.24),inset 0 1px 0 rgba(255,255,255,.26);border:1px solid rgba(255,255,255,.16);transition:transform .16s ease; }
+      .dk-bank-card::before { content:"";position:absolute;inset:0;background:radial-gradient(circle at 88% 12%,rgba(255,255,255,.24),transparent 48%),radial-gradient(circle at 12% 95%,rgba(255,255,255,.12),transparent 42%);pointer-events:none; }
+      .dk-card-th-graphite { background:linear-gradient(135deg,#1e293b 0%,#0f172a 60%,#020617 100%); }
+      .dk-card-th-ocean { background:linear-gradient(135deg,#0284c7 0%,#1d4ed8 55%,#1e1b4b 100%); }
+      .dk-card-th-royal { background:linear-gradient(135deg,#7c3aed 0%,#4f46e5 55%,#1e1b4b 100%); }
+      .dk-card-th-gold { background:linear-gradient(135deg,#d97706 0%,#92400e 58%,#451a03 100%); }
+      .dk-card-th-emerald { background:linear-gradient(135deg,#059669 0%,#0f766e 58%,#064e3b 100%); }
+      .dk-card-th-rose { background:linear-gradient(135deg,#e11d48 0%,#9f1239 58%,#4c0519 100%); }
+      .dk-bc-top { position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px; }
+      .dk-bc-title-wrap { min-width:0;display:flex;align-items:center;gap:7px; }
+      .dk-bc-chip { width:24px;height:18px;border-radius:4px;background:linear-gradient(135deg,#fde68a,#f59e0b 65%,#b45309);border:1px solid rgba(255,255,255,.45);position:relative;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18); }
+      .dk-bc-chip::after { content:"";position:absolute;inset:4px 3px;border:1px solid rgba(0,0,0,.22);border-radius:2px; }
+      .dk-bc-name { font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.3); }
+      .dk-bc-type { font-size:9px;font-weight:800;letter-spacing:.6px;padding:2px 6px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.22);text-transform:uppercase; }
+      .dk-bc-num { position:relative;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:14.5px;font-weight:700;letter-spacing:1.3px;margin:6px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.3); }
+      .dk-bc-meta { position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:8px;font-size:10.5px; }
+      .dk-bc-lbl { font-size:8.5px;opacity:.7;text-transform:uppercase;letter-spacing:.5px;display:block; }
+      .dk-bc-val { font-weight:700;font-size:11px;white-space:nowrap; }
+      .dk-bc-bar { position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.16); }
+      .dk-bc-pill { padding:4px 7px;border-radius:7px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);color:#fff;font-size:10px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px);transition:background .12s; }
+      .dk-bc-pill:hover { background:rgba(255,255,255,.25); }
+      .dk-bc-pill.fill { background:#ffffff;color:#0f172a;border-color:transparent; }
+      .dk-bc-pill.danger { background:rgba(239,68,68,.28);border-color:rgba(252,165,165,.45); }
+      .dk-swatches { display:flex;gap:6px;align-items:center; }
+      .dk-swatch { width:22px;height:22px;border-radius:999px;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 1px 2px rgba(255,255,255,.35);transition:transform .12s; }
+      .dk-swatch.on { border-color:var(--text,#0f172a);transform:scale(1.12);box-shadow:0 0 0 2px var(--surface,#fff) inset; }
+      .dk-inp { width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,#fff);color:inherit;font-size:12px;box-sizing:border-box;outline:none;transition:border-color .15s; }
+      .dk-inp:focus { border-color:var(--accent,#2563eb); }
+      .dk-form-grid { display:grid;grid-template-columns:1fr 1fr;gap:6px; }
+      .dk-form-grid3 { display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px; }
+      .dk-luhn-tag { font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px; }
+      .dk-luhn-ok { background:rgba(16,185,129,.15);color:#059669; }
+      .dk-luhn-bad { background:rgba(245,158,11,.15);color:#d97706; }
+    `;
+    document.head.appendChild(st);
+  }
+
+  function detectCardBrand(num) {
+    const d = String(num || '').replace(/\D/g, '');
+    if (/^4/.test(d)) return 'Visa';
+    if (/^(5[1-5]|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)/.test(d)) return 'Mastercard';
+    if (/^3[47]/.test(d)) return 'Amex';
+    if (/^6(?:011|5|4[4-9])/.test(d)) return 'Discover';
+    if (/^62/.test(d)) return 'UnionPay';
+    return 'Card';
+  }
+
+  function formatCardNumber(num) {
+    const d = String(num || '').replace(/\D/g, '').slice(0, 19);
+    if (/^3[47]/.test(d)) {
+      return [d.slice(0, 4), d.slice(4, 10), d.slice(10, 15)].filter(Boolean).join(' ');
+    }
+    return d.replace(/(.{4})/g, '$1 ').trim();
+  }
+
+  function luhnCheck(num) {
+    const d = String(num || '').replace(/\D/g, '');
+    if (d.length < 13) return false;
+    let sum = 0, alt = false;
+    for (let i = d.length - 1; i >= 0; i--) {
+      let n = d.charCodeAt(i) - 48;
+      if (alt) { n *= 2; if (n > 9) n -= 9; }
+      sum += n;
+      alt = !alt;
+    }
+    return sum % 10 === 0;
+  }
+
+  function brandBadgeSvg(brand) {
+    if (brand === 'Mastercard') {
+      return `<svg width="28" height="18" viewBox="0 0 28 18" style="flex:none"><circle cx="10" cy="9" r="7" fill="#eb001b" opacity=".92"/><circle cx="18" cy="9" r="7" fill="#f79e1b" opacity=".9"/><path d="M14 3.4a7 7 0 0 0 0 11.2 7 7 0 0 0 0-11.2z" fill="#ff5f00"/></svg>`;
+    }
+    if (brand === 'Visa') {
+      return `<span style="font-weight:900;font-style:italic;font-size:13px;letter-spacing:.5px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);">VISA</span>`;
+    }
+    if (brand === 'Amex') {
+      return `<span style="font-weight:800;font-size:10px;padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.22);letter-spacing:.4px;">AMEX</span>`;
+    }
+    return `<span style="font-weight:700;font-size:10.5px;opacity:.9;">${esc(brand || 'CARD')}</span>`;
+  }
+
+  function setModalSyncBadge(state, label) {
+    const el = document.getElementById('dk-v10-sync-pill');
+    if (!el) return;
+    el.className = 'dk-v10-sync-pill ' + (state || '');
+    el.textContent = label || '';
+  }
+
   async function withVault(mutator) {
     const sess = await C.getSession();
     if (!sess) { toast('আগে ভল্ট আনলক বা সাইন-ইন করুন'); return null; }
     if (!mutator) return { sess, vault: await C.loadVault(sess.key, sess.storageKey) };
     const { vault } = await C.mutateVault(sess, mutator);
+    try { await chrome.storage.local.set({ vkUnifiedDirtyAt: Date.now() }); } catch (_) {}
     chrome.runtime.sendMessage({ t: 'refresh_badge' }).catch(() => {});
-    chrome.runtime.sendMessage({ t: 'trigger_cloud_sync', interactive: false }).catch(() => {});
+    try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'VOLTKEY_DIRTY_SYNC' }, location.origin);
+      }
+    } catch (_) {}
+
+    if (sess.account && sess.account.provider === 'google') {
+      setModalSyncBadge('syncing', '☁️ সিঙ্ক হচ্ছে…');
+      (async () => {
+        let synced = false;
+        try {
+          const r = await chrome.runtime.sendMessage({ t: 'trigger_cloud_sync', interactive: false });
+          synced = Boolean(r && (r.synced || r.ok));
+        } catch (_) {}
+        if (!synced && window.DropKeyAuth && window.DropKeyAuth.syncWithGoogleDrive) {
+          try {
+            const dr = await window.DropKeyAuth.syncWithGoogleDrive(null, vault, sess.key, sess.salt, {
+              interactive: false, email: sess.account.email || '', storageKey: sess.storageKey
+            });
+            synced = Boolean(dr && dr.synced);
+          } catch (_) {}
+        }
+        setModalSyncBadge(synced ? 'ok' : '', synced ? '☁️ অটো-সিঙ্কড ✓' : '💾 সেভড (সিঙ্ক অপেক্ষমাণ)');
+      })();
+    }
     return { sess, vault };
   }
 
   // ==================== SHARED MODAL FACTORY ====================
-  function openV10Modal(title, bodyHtml, onBind) {
+  function openV10Modal(title, bodyHtml, onBind, opts = {}) {
+    ensureCardStyles();
     let ov = document.getElementById('dk-v10-modal-ov');
     if (ov) ov.remove();
     ov = document.createElement('div');
     ov.id = 'dk-v10-modal-ov';
-    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.55);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:12px;';
+    ov.className = 'dk-v10-ov';
     ov.innerHTML = `
-      <div style="background:var(--surface,#fff);color:var(--text,#0f172a);border:1px solid var(--border,#e2e8f0);border-radius:18px;width:100%;max-width:460px;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(15,23,42,.28);overflow:hidden;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,#e2e8f0);">
-          <strong style="font-size:14px;">${esc(title)}</strong>
-          <button id="dk-v10-mclose" style="background:transparent;border:none;font-size:18px;cursor:pointer;color:inherit;">✕</button>
+      <div class="dk-v10-sheet">
+        <div class="dk-v10-head">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+            <strong style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</strong>
+            ${opts.showSyncPill ? '<span id="dk-v10-sync-pill" class="dk-v10-sync-pill ok">☁️ অটো-সিঙ্ক চালু</span>' : ''}
+          </div>
+          <button id="dk-v10-mclose" style="background:transparent;border:none;font-size:18px;cursor:pointer;color:inherit;flex:none;">✕</button>
         </div>
-        <div id="dk-v10-mbody" style="padding:14px 16px;overflow-y:auto;font-size:12.5px;display:flex;flex-direction:column;gap:10px;">${bodyHtml}</div>
+        <div id="dk-v10-mbody" class="dk-v10-body">${bodyHtml}</div>
       </div>`;
     document.body.appendChild(ov);
-    const close = () => ov.remove();
+    const onVaultExt = opts.onVaultChanged || null;
+    if (onVaultExt) window.addEventListener('dk-vault-changed', onVaultExt);
+    const close = () => {
+      if (onVaultExt) window.removeEventListener('dk-vault-changed', onVaultExt);
+      ov.remove();
+    };
     ov.querySelector('#dk-v10-mclose').onclick = close;
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
     if (onBind) onBind(ov.querySelector('#dk-v10-mbody'), close);
@@ -74,44 +216,349 @@
   async function openMultiItemHub(initialTab = 'cards') {
     const data = await withVault();
     if (!data) return;
-    const { vault } = data;
-    const tabs = [
-      { id: 'cards', label: `💳 কার্ড (${vault.cards.length})` },
-      { id: 'identities', label: `🏠 ঠিকানা (${vault.identities.length})` },
-      { id: 'notes', label: `📝 নোট (${vault.notes.length})` },
-      { id: 'documents', label: `🇧🇩 ডকুমেন্ট (${vault.documents.length})` },
-      { id: 'developerItems', label: `💻 Dev (${vault.developerItems.length})` }
-    ];
+    const { sess, vault } = data;
+    const isGoogle = Boolean(sess && sess.account && sess.account.provider === 'google');
 
-    openV10Modal('DropKey v10 — কার্ড, ঠিকানা, BD ডকুমেন্ট ও Dev সিক্রেট', `
-      <div style="display:flex;flex-wrap:wrap;gap:6px;" id="dk-mi-tabs">
-        ${tabs.map(t => `<button data-tab="${t.id}" class="dk-chip-btn" style="padding:5px 9px;border-radius:999px;border:1px solid var(--border,#cbd5e1);background:${t.id === initialTab ? '#2563eb' : 'transparent'};color:${t.id === initialTab ? '#fff' : 'inherit'};cursor:pointer;font-size:11.5px;font-weight:600;">${t.label}</button>`).join('')}
-      </div>
-      <div id="dk-mi-list" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
-      <div id="dk-mi-form" style="border-top:1px solid var(--border,#e2e8f0);padding-top:10px;display:flex;flex-direction:column;gap:7px;"></div>
+    openV10Modal('DropKey Wallet & ওয়েব সিক্রেট', `
+      <div class="dk-mi-tabs" id="dk-mi-tabs"></div>
+      <div id="dk-mi-main" style="display:flex;flex-direction:column;gap:8px;"></div>
     `, (body, close) => {
       let activeTab = initialTab;
       let curVault = vault;
+      let cardFormOpen = false;
+      let editingCardId = null;
+      let otherFormOpen = false;
+      const revealedCards = new Set();
+
+      const onLiveVaultSync = (ev) => {
+        if (!document.getElementById('dk-v10-modal-ov')) {
+          window.removeEventListener('dk-vault-changed', onLiveVaultSync);
+          return;
+        }
+        const nv = ev?.detail?.vault;
+        if (!nv || nv === curVault) return;
+        curVault = nv;
+        if (!cardFormOpen && !otherFormOpen) renderTab();
+      };
+      window.addEventListener('dk-vault-changed', onLiveVaultSync);
+      const origOv = document.getElementById('dk-v10-modal-ov');
+      if (origOv) {
+        const oldClose = origOv.querySelector('#dk-v10-mclose').onclick;
+        origOv.querySelector('#dk-v10-mclose').onclick = () => { window.removeEventListener('dk-vault-changed', onLiveVaultSync); oldClose?.(); };
+      }
+
+      if (!isGoogle) setModalSyncBadge('', '💾 লোকাল ভল্ট');
+
+      function renderTabsBar() {
+        const tabs = [
+          { id: 'cards', label: `💳 কার্ড (${(curVault.cards || []).length})` },
+          { id: 'identities', label: `🏠 ঠিকানা (${(curVault.identities || []).length})` },
+          { id: 'notes', label: `📝 নোট (${(curVault.notes || []).length})` },
+          { id: 'documents', label: `🇧🇩 ডকুমেন্ট (${(curVault.documents || []).length})` },
+          { id: 'developerItems', label: `💻 Dev (${(curVault.developerItems || []).length})` }
+        ];
+        const bar = body.querySelector('#dk-mi-tabs');
+        bar.innerHTML = tabs.map(t => `<button data-tab="${t.id}" class="dk-mi-tab ${t.id === activeTab ? 'on' : ''}">${t.label}</button>`).join('');
+        bar.querySelectorAll('button').forEach(b => b.onclick = () => {
+          activeTab = b.dataset.tab;
+          cardFormOpen = false;
+          editingCardId = null;
+          otherFormOpen = false;
+          renderTab();
+        });
+      }
+
+      function cardPreviewMarkup({ name, holderName, number, expMonth, expYear, brand, cardType, theme }) {
+        const digits = String(number || '').replace(/\D/g, '');
+        const last4 = digits.slice(-4) || '••••';
+        const formatted = digits ? formatCardNumber(digits) : '•••• •••• •••• ••••';
+        const expText = `${expMonth || 'MM'}/${expYear ? String(expYear).slice(-2) : 'YY'}`;
+        return `
+          <div class="dk-bank-card dk-card-th-${esc(theme || 'graphite')}">
+            <div class="dk-bc-top">
+              <div class="dk-bc-title-wrap">
+                <div class="dk-bc-chip"></div>
+                <span class="dk-bc-name">${esc(name || 'My Smart Card')}</span>
+                <span class="dk-bc-type">${esc(cardType || 'Virtual')}</span>
+              </div>
+              ${brandBadgeSvg(brand || detectCardBrand(digits))}
+            </div>
+            <div class="dk-bc-num"><span>${esc(digits ? formatted : '•••• •••• •••• ' + last4)}</span></div>
+            <div class="dk-bc-meta">
+              <div><span class="dk-bc-lbl">Card Holder</span><span class="dk-bc-val">${esc((holderName || 'NAME ON CARD').toUpperCase())}</span></div>
+              <div style="text-align:right;"><span class="dk-bc-lbl">Expires</span><span class="dk-bc-val">${esc(expText)}</span></div>
+            </div>
+          </div>`;
+      }
+
+      function renderCardsSection(mainEl) {
+        const cards = curVault.cards || [];
+        if (cardFormOpen) {
+          const editing = editingCardId ? cards.find(c => c.id === editingCardId) : null;
+          const draft = {
+            name: editing?.name || '',
+            holderName: editing?.holderName || '',
+            number: editing?.number || '',
+            expMonth: editing?.expMonth || '',
+            expYear: editing?.expYear || '',
+            cvv: editing?.cvv || '',
+            billingZip: editing?.billingZip || '',
+            note: editing?.note || '',
+            brand: editing?.brand || '',
+            cardType: editing?.cardType || 'Virtual',
+            theme: editing?.theme || 'ocean'
+          };
+          const themes = [
+            { id: 'ocean', bg: 'linear-gradient(135deg,#0284c7,#1d4ed8)' },
+            { id: 'graphite', bg: 'linear-gradient(135deg,#334155,#0f172a)' },
+            { id: 'royal', bg: 'linear-gradient(135deg,#7c3aed,#4f46e5)' },
+            { id: 'gold', bg: 'linear-gradient(135deg,#d97706,#92400e)' },
+            { id: 'emerald', bg: 'linear-gradient(135deg,#059669,#0f766e)' },
+            { id: 'rose', bg: 'linear-gradient(135deg,#e11d48,#9f1239)' }
+          ];
+          mainEl.innerHTML = `
+            <div class="dk-card-topbar">
+              <button id="dk-card-back" style="padding:5px 10px;border-radius:9px;border:1px solid var(--border);background:transparent;color:inherit;font-size:11.5px;font-weight:700;cursor:pointer;">← কার্ড তালিকা</button>
+              <strong style="font-size:12px;">${editing ? '✏️ কার্ড আপডেট করুন' : '💳 নতুন কার্ড যোগ করুন'}</strong>
+            </div>
+            <div id="dk-card-live-preview">${cardPreviewMarkup(draft)}</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0;">
+              <span style="font-size:11px;font-weight:600;opacity:.75;">কার্ড রঙ:</span>
+              <div class="dk-swatches" id="dk-theme-swatches">
+                ${themes.map(th => `<button type="button" class="dk-swatch ${draft.theme === th.id ? 'on' : ''}" data-th="${th.id}" style="background:${th.bg};"></button>`).join('')}
+              </div>
+              <select id="fc-type" class="dk-inp" style="width:auto;padding:4px 8px;font-size:11px;font-weight:700;">
+                <option value="Virtual" ${draft.cardType === 'Virtual' ? 'selected' : ''}>Virtual</option>
+                <option value="Debit" ${draft.cardType === 'Debit' ? 'selected' : ''}>Debit</option>
+                <option value="Credit" ${draft.cardType === 'Credit' ? 'selected' : ''}>Credit</option>
+              </select>
+            </div>
+            <input id="fc-name" class="dk-inp" value="${esc(draft.name)}" placeholder="কার্ডের নাম (যেমন: Bybit Virtual / BRAC Visa)">
+            <input id="fc-holder" class="dk-inp" value="${esc(draft.holderName)}" placeholder="কার্ডহোল্ডারের নাম (যেমন: MD SAFI)">
+            <div style="position:relative;">
+              <input id="fc-num" class="dk-inp" inputmode="numeric" value="${esc(formatCardNumber(draft.number))}" placeholder="কার্ড নম্বর (৪৪৪৪ ৪৪৪৪ ৪৪৪৪ ৪৪৪৪)" style="font-family:monospace;padding-right:78px;">
+              <span id="fc-luhn" class="dk-luhn-tag" style="position:absolute;right:7px;top:50%;transform:translateY(-50%);display:none;"></span>
+            </div>
+            <div class="dk-form-grid3">
+              <input id="fc-mm" class="dk-inp" inputmode="numeric" maxlength="2" value="${esc(draft.expMonth)}" placeholder="MM">
+              <input id="fc-yy" class="dk-inp" inputmode="numeric" maxlength="4" value="${esc(draft.expYear)}" placeholder="YYYY">
+              <input id="fc-cvv" class="dk-inp" type="password" inputmode="numeric" maxlength="4" value="${esc(draft.cvv)}" placeholder="CVV">
+            </div>
+            <div class="dk-form-grid">
+              <input id="fc-zip" class="dk-inp" value="${esc(draft.billingZip)}" placeholder="Billing ZIP (ঐচ্ছিক)">
+              <input id="fc-note" class="dk-inp" value="${esc(draft.note)}" placeholder="নোট (যেমন: USD কার্ড)">
+            </div>
+            <button id="fc-save" style="padding:9px;border-radius:11px;border:none;background:var(--grad-drop,linear-gradient(135deg,#2563eb,#1d4ed8));color:#fff;font-weight:700;cursor:pointer;font-size:12.5px;box-shadow:0 6px 16px var(--accent-glow,rgba(37,99,235,.3));">
+              ${editing ? '💾 কার্ড আপডেট ও সিঙ্ক করুন' : '+ ভল্টে কার্ড সেভ করুন'}
+            </button>
+          `;
+
+          const updatePreview = () => {
+            const rawNum = mainEl.querySelector('#fc-num').value;
+            const digits = rawNum.replace(/\D/g, '');
+            draft.name = mainEl.querySelector('#fc-name').value.trim();
+            draft.holderName = mainEl.querySelector('#fc-holder').value.trim();
+            draft.number = digits;
+            draft.expMonth = mainEl.querySelector('#fc-mm').value.replace(/\D/g, '').slice(0, 2);
+            draft.expYear = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '').slice(0, 4);
+            draft.brand = detectCardBrand(digits);
+            draft.cardType = mainEl.querySelector('#fc-type').value;
+            mainEl.querySelector('#dk-card-live-preview').innerHTML = cardPreviewMarkup(draft);
+            const luhnEl = mainEl.querySelector('#fc-luhn');
+            if (digits.length >= 13) {
+              const valid = luhnCheck(digits);
+              luhnEl.style.display = 'inline-block';
+              luhnEl.className = 'dk-luhn-tag ' + (valid ? 'dk-luhn-ok' : 'dk-luhn-bad');
+              luhnEl.textContent = valid ? `✓ ${draft.brand}` : `${draft.brand} ?`;
+            } else {
+              luhnEl.style.display = 'none';
+            }
+          };
+
+          mainEl.querySelector('#fc-num').addEventListener('input', (e) => {
+            const formatted = formatCardNumber(e.target.value);
+            e.target.value = formatted;
+            updatePreview();
+          });
+          ['#fc-name', '#fc-holder', '#fc-mm', '#fc-yy'].forEach(sel => mainEl.querySelector(sel).addEventListener('input', updatePreview));
+          mainEl.querySelector('#fc-type').onchange = updatePreview;
+          mainEl.querySelectorAll('#dk-theme-swatches .dk-swatch').forEach(sw => {
+            sw.onclick = () => {
+              draft.theme = sw.dataset.th;
+              mainEl.querySelectorAll('#dk-theme-swatches .dk-swatch').forEach(x => x.classList.toggle('on', x === sw));
+              updatePreview();
+            };
+          });
+          mainEl.querySelector('#dk-card-back').onclick = () => { cardFormOpen = false; editingCardId = null; renderTab(); };
+          mainEl.querySelector('#fc-save').onclick = async () => {
+            const digits = mainEl.querySelector('#fc-num').value.replace(/\D/g, '');
+            if (digits.length < 12) return toast('সঠিক কার্ড নম্বর দিন (কমপক্ষে ১২ ডিজিট)');
+            let mm = mainEl.querySelector('#fc-mm').value.replace(/\D/g, '').slice(0, 2);
+            if (mm.length === 1) mm = '0' + mm;
+            let yy = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '').slice(0, 4);
+            if (yy.length === 2) yy = '20' + yy;
+            const now = Date.now();
+            const payload = {
+              id: editing ? editing.id : crypto.randomUUID(),
+              name: mainEl.querySelector('#fc-name').value.trim() || `${detectCardBrand(digits)} ${digits.slice(-4)}`,
+              holderName: mainEl.querySelector('#fc-holder').value.trim(),
+              number: digits,
+              expMonth: mm,
+              expYear: yy,
+              cvv: mainEl.querySelector('#fc-cvv').value.trim(),
+              billingZip: mainEl.querySelector('#fc-zip').value.trim(),
+              note: mainEl.querySelector('#fc-note').value.trim(),
+              brand: detectCardBrand(digits),
+              cardType: mainEl.querySelector('#fc-type').value,
+              theme: draft.theme || 'ocean',
+              createdAt: editing ? (editing.createdAt || now) : now,
+              updatedAt: now
+            };
+            const r = await withVault(v => {
+              v.cards = v.cards || [];
+              const idx = editing ? v.cards.findIndex(c => c.id === editing.id) : -1;
+              if (idx >= 0) v.cards[idx] = payload;
+              else v.cards.unshift(payload);
+              C.recordAccess(v, editing ? 'update' : 'create', 'cards', payload.id, payload.name);
+            });
+            if (r) {
+              curVault = r.vault;
+              cardFormOpen = false;
+              editingCardId = null;
+              renderTab();
+              toast(editing ? 'কার্ড আপডেট ও এনক্রিপ্ট সেভ হয়েছে ✓' : 'নতুন কার্ড ভল্টে এনক্রিপ্ট সেভ হয়েছে ✓');
+            }
+          };
+          updatePreview();
+          return;
+        }
+
+        mainEl.innerHTML = `
+          <div class="dk-card-topbar">
+            <span style="font-size:11px;opacity:.75;">সুরক্ষিত AES-256-GCM কার্ড ওয়ালেট</span>
+            <button id="dk-open-new-card" class="dk-card-add-btn">+ নতুন কার্ড যোগ করুন</button>
+          </div>
+          <div id="dk-cards-stack" style="display:flex;flex-direction:column;gap:9px;max-height:330px;overflow-y:auto;padding-right:2px;"></div>
+        `;
+        mainEl.querySelector('#dk-open-new-card').onclick = () => { editingCardId = null; cardFormOpen = true; renderTab(); };
+        const stack = mainEl.querySelector('#dk-cards-stack');
+        if (!cards.length) {
+          stack.innerHTML = `
+            <div style="text-align:center;padding:24px 14px;border:1.5px dashed var(--border,#cbd5e1);border-radius:16px;opacity:.8;">
+              <div style="font-size:26px;margin-bottom:4px;">💳</div>
+              <div style="font-weight:700;margin-bottom:4px;">এখনো কোনো কার্ড সেভ নেই</div>
+              <div style="font-size:11px;opacity:.75;">উপরের <strong>+ নতুন কার্ড যোগ করুন</strong> বাটনে চাপুন — সব ব্রাউজার ও ফোনে অটো-সিঙ্ক হবে।</div>
+            </div>`;
+          return;
+        }
+
+        stack.innerHTML = cards.map(c => {
+          const digits = String(c.number || '').replace(/\D/g, '');
+          const last4 = digits.slice(-4) || '0000';
+          const isRev = revealedCards.has(c.id);
+          const brand = c.brand || detectCardBrand(digits);
+          const theme = c.theme || (brand === 'Mastercard' ? 'graphite' : brand === 'Visa' ? 'ocean' : 'royal');
+          const numDisplay = isRev ? (formatCardNumber(digits) || digits) : `•••• •••• •••• ${last4}`;
+          const expText = `${c.expMonth || '--'}/${c.expYear ? String(c.expYear).slice(-2) : '--'}`;
+          const cvvDisplay = c.cvv ? (isRev ? c.cvv : '•••') : '—';
+          return `
+            <div class="dk-bank-card dk-card-th-${esc(theme)}" data-cid="${esc(c.id)}">
+              <div class="dk-bc-top">
+                <div class="dk-bc-title-wrap">
+                  <div class="dk-bc-chip"></div>
+                  <span class="dk-bc-name">${esc(c.name || brand + ' ' + last4)}</span>
+                  <span class="dk-bc-type">${esc(c.cardType || 'Virtual')}</span>
+                </div>
+                ${brandBadgeSvg(brand)}
+              </div>
+              <div class="dk-bc-num" data-cp-num="${esc(c.id)}" title="নম্বর কপি করতে ক্লিক করুন">
+                <span>${esc(numDisplay)}</span>
+                <button type="button" class="dk-bc-pill" data-rev="${esc(c.id)}" title="দেখুন / লুকান">${isRev ? '🙈' : '👁'}</button>
+              </div>
+              <div class="dk-bc-meta">
+                <div style="min-width:0;flex:1;">
+                  <span class="dk-bc-lbl">Card Holder</span>
+                  <span class="dk-bc-val">${esc((c.holderName || '—').toUpperCase())}</span>
+                </div>
+                <div>
+                  <span class="dk-bc-lbl">Expires</span>
+                  <span class="dk-bc-val">${esc(expText)}</span>
+                </div>
+                <div>
+                  <span class="dk-bc-lbl">CVV</span>
+                  <span class="dk-bc-val">${esc(cvvDisplay)}</span>
+                </div>
+              </div>
+              ${c.note ? `<div style="position:relative;font-size:10px;opacity:.78;margin-top:5px;">📌 ${esc(c.note)}</div>` : ''}
+              <div class="dk-bc-bar">
+                <button type="button" class="dk-bc-pill fill" data-fill="${esc(c.id)}">⚡ পেজে ফিল</button>
+                <button type="button" class="dk-bc-pill" data-cp="${esc(digits)}" data-lbl="কার্ড নম্বর">নম্বর</button>
+                <button type="button" class="dk-bc-pill" data-cp="${esc(c.expMonth && c.expYear ? c.expMonth + '/' + String(c.expYear).slice(-2) : '')}" data-lbl="Expiry">MM/YY</button>
+                ${c.cvv ? `<button type="button" class="dk-bc-pill" data-cp="${esc(c.cvv)}" data-lbl="CVV">CVV</button>` : ''}
+                <button type="button" class="dk-bc-pill" data-edit="${esc(c.id)}" style="margin-left:auto;" title="এডিট">✏️</button>
+                <button type="button" class="dk-bc-pill danger" data-del="${esc(c.id)}" title="Trash-এ পাঠান">🗑</button>
+              </div>
+            </div>`;
+        }).join('');
+
+        stack.querySelectorAll('[data-rev]').forEach(btn => btn.onclick = (e) => {
+          e.stopPropagation();
+          const id = btn.dataset.rev;
+          if (revealedCards.has(id)) revealedCards.delete(id);
+          else revealedCards.add(id);
+          renderCardsSection(mainEl);
+        });
+        stack.querySelectorAll('[data-cp-num]').forEach(el => el.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          const card = cards.find(x => x.id === el.dataset.cpNum);
+          if (card && card.number) copySecret(String(card.number).replace(/\D/g, ''), 'কার্ড নম্বর কপি');
+        });
+        stack.querySelectorAll('[data-cp]').forEach(btn => btn.onclick = () => copySecret(btn.dataset.cp, `${btn.dataset.lbl || ''} কপি হয়েছে`));
+        stack.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
+          if (tab && tab.id) {
+            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_card', id: btn.dataset.fill }, { frameId: 0 }).catch(() => {});
+            close();
+          } else toast('সক্রিয় ব্রাউজার ট্যাব পাওয়া যায়নি');
+        });
+        stack.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => {
+          editingCardId = btn.dataset.edit;
+          cardFormOpen = true;
+          renderTab();
+        });
+        stack.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
+          const r = await withVault(v => C.moveToTrash(v, 'card', btn.dataset.del));
+          if (r) { curVault = r.vault; renderTab(); toast('কার্ড Trash-এ পাঠানো হয়েছে (৩০ দিন রিস্টোর করা যাবে)'); }
+        });
+      }
 
       function renderTab() {
-        body.querySelectorAll('#dk-mi-tabs button').forEach(b => {
-          const on = b.dataset.tab === activeTab;
-          b.style.background = on ? '#2563eb' : 'transparent';
-          b.style.color = on ? '#fff' : 'inherit';
-        });
-        const listEl = body.querySelector('#dk-mi-list');
+        renderTabsBar();
+        const mainEl = body.querySelector('#dk-mi-main');
+        if (activeTab === 'cards') {
+          renderCardsSection(mainEl);
+          return;
+        }
+
         const items = curVault[activeTab] || [];
+        const addLabelMap = { identities: '+ নতুন ঠিকানা', notes: '+ নতুন নোট', documents: '+ নতুন ডকুমেন্ট', developerItems: '+ নতুন সিক্রেট' };
+        mainEl.innerHTML = `
+          <div class="dk-card-topbar">
+            <span style="font-size:11px;opacity:.75;">${items.length}টি সংরক্ষিত আইটেম</span>
+            <button id="dk-other-toggle" class="dk-card-add-btn">${otherFormOpen ? '← তালিকা দেখুন' : addLabelMap[activeTab]}</button>
+          </div>
+          <div id="dk-mi-list" style="display:${otherFormOpen ? 'none' : 'flex'};flex-direction:column;gap:7px;max-height:290px;overflow-y:auto;"></div>
+          <div id="dk-mi-form" style="display:${otherFormOpen ? 'flex' : 'none'};flex-direction:column;gap:7px;"></div>
+        `;
+        mainEl.querySelector('#dk-other-toggle').onclick = () => { otherFormOpen = !otherFormOpen; renderTab(); };
+
+        const listEl = mainEl.querySelector('#dk-mi-list');
         if (!items.length) {
-          listEl.innerHTML = `<div style="opacity:.65;text-align:center;padding:12px;">এখনো কোনো আইটেম নেই — নিচে থেকে যোগ করুন।</div>`;
+          listEl.innerHTML = `<div style="opacity:.65;text-align:center;padding:18px;border:1px dashed var(--border);border-radius:12px;">এখনো কোনো আইটেম নেই — উপরের বাটনে ক্লিক করে যোগ করুন।</div>`;
         } else {
           listEl.innerHTML = items.map(it => {
             let sub = '', secret = '', fillMsg = null;
-            if (activeTab === 'cards') {
-              const last4 = String(it.number || '').replace(/\D/g, '').slice(-4);
-              sub = `${it.brand || 'Card'} •••• ${last4} | Exp ${it.expMonth || '--'}/${it.expYear || '--'}`;
-              secret = it.number || '';
-              fillMsg = { t: 'dk_fill_card', id: it.id };
-            } else if (activeTab === 'identities') {
+            if (activeTab === 'identities') {
               sub = `${it.phone || ''} • ${it.city || ''} ${it.address || ''}`;
               secret = `${it.fullName || ''}\n${it.phone || ''}\n${it.address || ''}, ${it.city || ''}`;
               fillMsg = { t: 'dk_fill_identity', id: it.id };
@@ -125,7 +572,7 @@
               sub = `${it.devType || 'API Key'} • ${it.service || ''} • ••••••••`;
               secret = it.secretValue || '';
             }
-            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border,#e2e8f0);border-radius:12px;">
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border,#e2e8f0);border-radius:12px;background:var(--surface);">
               <div style="min-width:0;flex:1;">
                 <div style="font-weight:700;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(it.name || it.title || it.fullName || 'Item')}</div>
                 <div style="font-size:11px;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sub)}</div>
@@ -141,83 +588,68 @@
 
         listEl.querySelectorAll('[data-copy]').forEach(btn => btn.onclick = () => copySecret(btn.dataset.copy));
         listEl.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
           if (tab && tab.id) {
-            chrome.tabs.sendMessage(tab.id, { t: activeTab === 'cards' ? 'dk_fill_card' : 'dk_fill_identity', id: btn.dataset.fill }, { frameId: 0 }).catch(() => {});
+            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_identity', id: btn.dataset.fill }, { frameId: 0 }).catch(() => {});
             close();
           }
         });
         listEl.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
-          const typeKey = { cards: 'card', identities: 'identity', notes: 'note', documents: 'document', developerItems: 'developer' }[activeTab];
+          const typeKey = { identities: 'identity', notes: 'note', documents: 'document', developerItems: 'developer' }[activeTab];
           const r = await withVault(v => C.moveToTrash(v, typeKey, btn.dataset.del));
           if (r) { curVault = r.vault; renderTab(); toast('Trash-এ পাঠানো হয়েছে (৩০ দিন রিস্টোর করা যাবে)'); }
         });
 
-        const formEl = body.querySelector('#dk-mi-form');
-        const inpStyle = 'width:100%;padding:7px 10px;border-radius:10px;border:1px solid var(--border,#cbd5e1);background:var(--surface,#fff);color:inherit;font-size:12px;box-sizing:border-box;';
-        if (activeTab === 'cards') {
+        const formEl = mainEl.querySelector('#dk-mi-form');
+        if (activeTab === 'identities') {
           formEl.innerHTML = `
-            <input id="f-name" placeholder="কার্ডের নাম (যেমন: BRAC Visa)" style="${inpStyle}">
-            <input id="f-holder" placeholder="কার্ডহোল্ডারের নাম" style="${inpStyle}">
-            <input id="f-num" placeholder="কার্ড নম্বর" style="${inpStyle}">
-            <div style="display:flex;gap:6px;">
-              <input id="f-mm" placeholder="MM" style="${inpStyle}">
-              <input id="f-yy" placeholder="YYYY" style="${inpStyle}">
-              <input id="f-cvv" type="password" placeholder="CVV" style="${inpStyle}">
+            <input id="f-name" class="dk-inp" placeholder="পূর্ণ নাম">
+            <div class="dk-form-grid">
+              <input id="f-email" class="dk-inp" placeholder="ইমেইল">
+              <input id="f-phone" class="dk-inp" placeholder="মোবাইল (01XXXXXXXXX)">
             </div>
-            <button id="f-save" style="padding:8px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">+ কার্ড সেভ করুন</button>`;
-        } else if (activeTab === 'identities') {
-          formEl.innerHTML = `
-            <input id="f-name" placeholder="পূর্ণ নাম" style="${inpStyle}">
-            <div style="display:flex;gap:6px;">
-              <input id="f-email" placeholder="ইমেইল" style="${inpStyle}">
-              <input id="f-phone" placeholder="মোবাইল (01XXXXXXXXX)" style="${inpStyle}">
+            <input id="f-addr" class="dk-inp" placeholder="বাসার ঠিকানা">
+            <div class="dk-form-grid">
+              <input id="f-city" class="dk-inp" placeholder="শহর (যেমন: ঢাকা)">
+              <input id="f-zip" class="dk-inp" placeholder="পোস্ট কোড">
             </div>
-            <input id="f-addr" placeholder="বাসার ঠিকানা" style="${inpStyle}">
-            <div style="display:flex;gap:6px;">
-              <input id="f-city" placeholder="শহর (যেমন: ঢাকা)" style="${inpStyle}">
-              <input id="f-zip" placeholder="পোস্ট কোড" style="${inpStyle}">
-            </div>
-            <button id="f-save" style="padding:8px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">+ ঠিকানা সেভ করুন</button>`;
+            <button id="f-save" style="padding:9px;border-radius:10px;border:none;background:var(--grad-drop,#2563eb);color:#fff;font-weight:700;cursor:pointer;">+ ঠিকানা সেভ করুন</button>`;
         } else if (activeTab === 'notes') {
           formEl.innerHTML = `
-            <input id="f-name" placeholder="নোটের শিরোনাম" style="${inpStyle}">
-            <textarea id="f-content" rows="3" placeholder="সুরক্ষিত নোট / রিকভারি কোড..." style="${inpStyle}"></textarea>
+            <input id="f-name" class="dk-inp" placeholder="নোটের শিরোনাম">
+            <textarea id="f-content" class="dk-inp" rows="3" placeholder="সুরক্ষিত নোট / রিকভারি কোড..."></textarea>
             <input id="f-attach" type="file" style="font-size:11px;">
-            <button id="f-save" style="padding:8px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">+ সিকিউর নোট সেভ করুন</button>`;
+            <button id="f-save" style="padding:9px;border-radius:10px;border:none;background:var(--grad-drop,#2563eb);color:#fff;font-weight:700;cursor:pointer;">+ সিকিউর নোট সেভ করুন</button>`;
         } else if (activeTab === 'documents') {
           formEl.innerHTML = `
-            <select id="f-doctype" style="${inpStyle}">
+            <select id="f-doctype" class="dk-inp">
               <option value="NID">🇧🇩 জাতীয় পরিচয়পত্র (NID)</option>
               <option value="Passport">🛂 পাসপোর্ট (Passport)</option>
               <option value="Driving License">🚗 ড্রাইভিং লাইসেন্স</option>
               <option value="TIN">📄 e-TIN / জন্ম নিবন্ধন</option>
             </select>
-            <input id="f-name" placeholder="ডকুমেন্টধারীর নাম" style="${inpStyle}">
-            <input id="f-num" placeholder="ডকুমেন্ট নম্বর" style="${inpStyle}">
-            <input id="f-exp" type="date" title="মেয়াদ শেষের তারিখ" style="${inpStyle}">
-            <button id="f-save" style="padding:8px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">+ ডকুমেন্ট সেভ করুন</button>`;
+            <input id="f-name" class="dk-inp" placeholder="ডকুমেন্টধারীর নাম">
+            <input id="f-num" class="dk-inp" placeholder="ডকুমেন্ট নম্বর">
+            <input id="f-exp" class="dk-inp" type="date" title="মেয়াদ শেষের তারিখ">
+            <button id="f-save" style="padding:9px;border-radius:10px;border:none;background:var(--grad-drop,#2563eb);color:#fff;font-weight:700;cursor:pointer;">+ ডকুমেন্ট সেভ করুন</button>`;
         } else {
           formEl.innerHTML = `
-            <select id="f-devtype" style="${inpStyle}">
+            <select id="f-devtype" class="dk-inp">
               <option value="API Key">🔑 API Key</option>
               <option value="SSH Key">🖥️ SSH Key</option>
               <option value=".env Secret">⚙️ .env Secret</option>
             </select>
-            <input id="f-name" placeholder="নাম (যেমন: OpenAI Prod Key)" style="${inpStyle}">
-            <input id="f-svc" placeholder="সার্ভিস (যেমন: OpenAI / AWS)" style="${inpStyle}">
-            <textarea id="f-sec" rows="2" placeholder="সিক্রেট ভ্যালু / কী (মাস্কড থাকবে)" style="${inpStyle}"></textarea>
-            <button id="f-save" style="padding:8px;border-radius:10px;border:none;background:#2563eb;color:#fff;font-weight:700;cursor:pointer;">+ ডেভেলপার সিক্রেট সেভ করুন</button>`;
+            <input id="f-name" class="dk-inp" placeholder="নাম (যেমন: OpenAI Prod Key)">
+            <input id="f-svc" class="dk-inp" placeholder="সার্ভিস (যেমন: OpenAI / AWS)">
+            <textarea id="f-sec" class="dk-inp" rows="2" placeholder="সিক্রেট ভ্যালু / কী (মাস্কড থাকবে)"></textarea>
+            <button id="f-save" style="padding:9px;border-radius:10px;border:none;background:var(--grad-drop,#2563eb);color:#fff;font-weight:700;cursor:pointer;">+ ডেভেলপার সিক্রেট সেভ করুন</button>`;
         }
 
         formEl.querySelector('#f-save').onclick = async () => {
           const val = (id) => (formEl.querySelector('#' + id)?.value || '').trim();
           const now = Date.now();
           let obj = null;
-          if (activeTab === 'cards') {
-            if (!val('f-num')) return toast('কার্ড নম্বর দিন');
-            obj = { id: crypto.randomUUID(), name: val('f-name') || 'My Card', holderName: val('f-holder'), number: val('f-num'), expMonth: val('f-mm'), expYear: val('f-yy'), cvv: val('f-cvv'), brand: /^4/.test(val('f-num')) ? 'Visa' : /^5/.test(val('f-num')) ? 'Mastercard' : 'Card', createdAt: now, updatedAt: now };
-          } else if (activeTab === 'identities') {
+          if (activeTab === 'identities') {
             if (!val('f-name')) return toast('নাম দিন');
             obj = { id: crypto.randomUUID(), fullName: val('f-name'), email: val('f-email'), phone: val('f-phone'), address: val('f-addr'), city: val('f-city'), postalCode: val('f-zip'), createdAt: now, updatedAt: now };
           } else if (activeTab === 'notes') {
@@ -244,13 +676,12 @@
             v[activeTab].unshift(obj);
             C.recordAccess(v, 'create', activeTab, obj.id, obj.name || obj.title || obj.fullName);
           });
-          if (r) { curVault = r.vault; renderTab(); toast('সফলভাবে ভল্টে এনক্রিপ্ট হয়ে সেভ হয়েছে!'); }
+          if (r) { curVault = r.vault; otherFormOpen = false; renderTab(); toast('সফলভাবে ভল্টে এনক্রিপ্ট হয়ে সেভ হয়েছে!'); }
         };
       }
 
-      body.querySelectorAll('#dk-mi-tabs button').forEach(b => b.onclick = () => { activeTab = b.dataset.tab; renderTab(); });
       renderTab();
-    });
+    }, { showSyncPill: true });
   }
 
   // ==================== 2. TRASH (30-DAY RECYCLE BIN), ACCESS LOG & PER-SITE RULES ====================
@@ -564,7 +995,7 @@
     bar.style.cssText = 'display:flex;gap:6px;padding:6px 12px;flex-wrap:wrap;align-items:center;justify-content:space-between;background:var(--surface-subtle,rgba(37,99,235,.06));border-bottom:1px solid var(--border-soft,rgba(148,163,184,.25));';
     bar.innerHTML = `
       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-        <button id="dk-btn-multi" style="padding:4px 9px;border-radius:999px;border:1px solid var(--border-strong);background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;cursor:pointer;">💳 কার্ড/ডকুমেন্ট/Dev</button>
+        <button id="dk-btn-multi" style="padding:4px 9px;border-radius:999px;border:1px solid var(--border-strong);background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:700;cursor:pointer;">💳 কার্ড/ওয়ালেট</button>
         <button id="dk-btn-tools" style="padding:4px 9px;border-radius:999px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font-size:11px;font-weight:700;cursor:pointer;">⚡ v10 টুলস</button>
         ${isFullVault ? `<button id="dk-btn-cmd" style="padding:4px 9px;border-radius:999px;border:1px solid var(--border-soft);background:transparent;color:var(--text);font-size:11px;font-weight:700;cursor:pointer;">⌘ Ctrl+K</button>` : ''}
       </div>
@@ -575,6 +1006,15 @@
       </select>`;
 
     anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+
+    const refreshBarBadge = (vObj) => {
+      const btn = bar.querySelector('#dk-btn-multi');
+      if (!btn || !vObj) return;
+      const n = (vObj.cards || []).length;
+      btn.textContent = n > 0 ? `💳 কার্ড (${n}) • ওয়ালেট` : '💳 কার্ড / ওয়ালেট';
+    };
+    C.loadVault(sess.key, sess.storageKey).then(refreshBarBadge).catch(() => {});
+    window.addEventListener('dk-vault-changed', (ev) => refreshBarBadge(ev?.detail?.vault));
 
     bar.querySelector('#dk-btn-multi').onclick = () => openMultiItemHub('cards');
     bar.querySelector('#dk-btn-tools').onclick = () => openToolsAndRulesModal();

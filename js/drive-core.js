@@ -108,7 +108,7 @@ export async function clearBgPassphrase() {
   } catch {}
   try {
     if (globalThis.chrome?.storage?.local) {
-      await chrome.storage.local.remove([BG_SYNC_PASS_ENV_KEY, BG_SYNC_WRAP_KEY]);
+      await chrome.storage.local.remove([BG_SYNC_PASS_ENV_KEY]);
     }
   } catch {}
 }

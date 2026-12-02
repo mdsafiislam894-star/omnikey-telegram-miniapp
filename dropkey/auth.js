@@ -69,9 +69,13 @@
     await chrome.storage.local.set({ [TOKEN_KEY]: { accessToken, expiresAt: Date.now() + Number(expiresInSec) * 1000 } });
   }
 
+  async function clearLocalToken() {
+    await chrome.storage.local.remove([TOKEN_KEY, LEGACY_TOKEN_KEY, 'vkBgDriveSession_v1']);
+  }
+
   async function revokeAndClearToken() {
     const token = await getStoredToken();
-    await chrome.storage.local.remove([TOKEN_KEY, LEGACY_TOKEN_KEY]);
+    await clearLocalToken();
     if (token) {
       try {
         await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(token), {
@@ -181,7 +185,9 @@
     if (cached) return cached;
     // 1. Cookie-independent permanent refresh_token via background service worker (survives PC reboot & Gmail removal!)
     try {
-      const bgRef = await new Promise((r) => chrome.runtime.sendMessage({ type: 'OMNIKEY_REFRESH_GOOGLE_TOKEN' }, (x) => r(x)));
+      const bgRef = (typeof self !== 'undefined' && typeof self.__dkDirectRefreshToken === 'function')
+        ? await self.__dkDirectRefreshToken()
+        : await new Promise((r) => chrome.runtime.sendMessage({ type: 'OMNIKEY_REFRESH_GOOGLE_TOKEN' }, (x) => r(x)));
       if (bgRef && bgRef.ok && bgRef.token) {
         await saveToken(bgRef.token, bgRef.expiresIn || 3500);
         return bgRef.token;
@@ -245,7 +251,7 @@
 
   // Versioned encrypted snapshots on Google Drive (keeps last 5 backups)
   async function createVersionedDriveBackup(accessToken, envelope) {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const fname = `${BACKUP_PREFIX}${stamp}.json`;
     const up = await uploadDriveFile(accessToken, fname, envelope, null);
     if (!up.ok) return up;
@@ -324,9 +330,26 @@
       return winner;
     });
 
+    const mergeMapByUpdatedAt = (localObj, remoteObj) => {
+      const out = { ...(remoteObj || {}) };
+      for (const [k, lv] of Object.entries(localObj || {})) {
+        const rv = out[k];
+        const lt = Number(lv && lv.updatedAt) || 0;
+        const rt = Number(rv && rv.updatedAt) || 0;
+        if (!rv || lt >= rt) out[k] = lv;
+      }
+      return out;
+    };
+
     const trashMap = new Map();
     for (const t of [...(remoteVault.trash || []), ...(localVault.trash || [])]) {
-      if (t && t.trashId && !trashMap.has(t.trashId)) trashMap.set(t.trashId, t);
+      if (!t || !t.trashId) continue;
+      if (deleted['trash:' + t.trashId] || deleted[t.trashId]) continue;
+      if (t.item && t.item.id && Number(deleted[t.item.id] || 0) > Number(t.deletedAt || 0)) continue;
+      const prevT = trashMap.get(t.trashId);
+      if (!prevT || Number(t.deletedAt || 0) > Number(prevT.deletedAt || 0)) {
+        trashMap.set(t.trashId, t);
+      }
     }
 
     return {
@@ -340,8 +363,8 @@
       documents: mergeById(localVault.documents, remoteVault.documents, deleted),
       developerItems: mergeById(localVault.developerItems, remoteVault.developerItems, deleted),
       trash: Array.from(trashMap.values()),
-      siteRules: { ...(remoteVault.siteRules || {}), ...(localVault.siteRules || {}) },
-      fieldMappings: { ...(remoteVault.fieldMappings || {}), ...(localVault.fieldMappings || {}) },
+      siteRules: mergeMapByUpdatedAt(localVault.siteRules, remoteVault.siteRules),
+      fieldMappings: mergeMapByUpdatedAt(localVault.fieldMappings, remoteVault.fieldMappings),
       folders: Array.from(new Set([...(remoteVault.folders || []), ...(localVault.folders || [])])),
       updatedAt: Date.now()
     };
@@ -349,10 +372,10 @@
 
   async function syncWithGoogleDrive(accessToken, _localSnapshot, key, salt, opts = {}) {
     if (activeSyncPromise) return activeSyncPromise;
-    activeSyncPromise = (async () => {
+    const storageKey = opts.storageKey || null;
+    const runSync = async () => {
       const C = root.DropKeyCrypto;
       const interactive = Boolean(opts.interactive);
-      const storageKey = opts.storageKey || null;
       const loginHint = opts.email || (_localSnapshot && _localSnapshot.accountEmail) || '';
 
       await saveSyncMeta({ state: 'syncing', error: '', needsDriveApi: false, needsReauth: false });
@@ -364,11 +387,9 @@
 
       let findRes = await findDriveVaultFile(token);
       if (!findRes.ok && findRes.needsReauth) {
-        await revokeAndClearToken();
-        if (interactive) {
-          token = await getValidAccessToken(true, loginHint);
-          if (token) findRes = await findDriveVaultFile(token);
-        }
+        await clearLocalToken();
+        token = await getValidAccessToken(interactive, loginHint);
+        if (token) findRes = await findDriveVaultFile(token);
       }
       if (!findRes.ok) {
         await saveSyncMeta({ state: 'error', error: findRes.msg, needsDriveApi: findRes.needsDriveApi, needsReauth: findRes.needsReauth });
@@ -393,9 +414,24 @@
         }
       }
 
-      const freshLocal = await C.loadVault(key, storageKey);
-      const merged = remoteVault ? mergeVaults(freshLocal, remoteVault) : freshLocal;
-      const envelope = await C.saveVault(merged, key, salt, storageKey);
+      let merged = null;
+      let envelope = null;
+      if (typeof C.mutateVault === 'function') {
+        const resMut = await C.mutateVault({ key, salt, storageKey }, (freshLocal) => {
+          merged = remoteVault ? mergeVaults(freshLocal, remoteVault) : freshLocal;
+          for (const k of Object.keys(freshLocal)) delete freshLocal[k];
+          Object.assign(freshLocal, merged);
+        });
+        merged = resMut.vault;
+        const targetKey = storageKey || C.vaultKeyForSub(merged.accountSub || 'local-default');
+        const encRes = await chrome.storage.local.get(targetKey);
+        envelope = encRes[targetKey];
+      } else {
+        const freshLocal = await C.loadVault(key, storageKey);
+        merged = remoteVault ? mergeVaults(freshLocal, remoteVault) : freshLocal;
+        envelope = await C.saveVault(merged, key, salt, storageKey);
+      }
+
       const upRes = await uploadDriveFile(token, DRIVE_FILENAME, envelope, file ? file.id : null);
       if (!upRes.ok) {
         await saveSyncMeta({ state: 'error', error: upRes.msg, needsDriveApi: upRes.needsDriveApi, needsReauth: upRes.needsReauth });
@@ -409,7 +445,11 @@
       const now = Date.now();
       await saveSyncMeta({ state: 'synced', lastSyncAt: now, error: '', needsDriveApi: false, needsReauth: false });
       return { synced: true, vault: merged, lastSyncAt: now };
-    })().finally(() => { activeSyncPromise = null; });
+    };
+    activeSyncPromise = (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request
+      ? navigator.locks.request('dropkey-drive-sync-' + (storageKey || 'default'), runSync)
+      : runSync()
+    ).finally(() => { activeSyncPromise = null; });
     return activeSyncPromise;
   }
 

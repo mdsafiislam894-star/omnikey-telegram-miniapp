@@ -16,7 +16,7 @@ export function isHexSecret(input) {
     return h.length >= 10 && h.length % 2 === 0 && /^[0-9a-f]+$/i.test(h);
   }
   const h = raw.replace(/[\s-]+/g, '');
-  return h.length >= 20 && h.length % 2 === 0 && /^[0-9a-f]+$/i.test(h) && /[0189]/.test(h);
+  return h.length >= 20 && h.length % 2 === 0 && /^[0-9a-f]+$/i.test(h) && (/[0189]/.test(h) || /[a-f]/.test(h));
 }
 
 export function hexDecode(input) {

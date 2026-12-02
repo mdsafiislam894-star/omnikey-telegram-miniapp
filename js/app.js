@@ -461,8 +461,12 @@ function visibleAccounts() {
     issuer: (a, b) => (a.issuer || a.name).localeCompare(b.issuer || b.name),
     recent: (a, b) => b.createdAt - a.createdAt,
   }[settings.sort] || (() => 0);
-  const site = (a) => (settings.siteAware !== false && !reorderMode && !settings.group ? siteScore(a, activeHost) : 0);
-  list.sort((a, b) => (site(b) - site(a)) || (b.pinned - a.pinned) || by(a, b));
+  const useSite = settings.siteAware !== false && !reorderMode && !settings.group;
+  const scores = new Map();
+  if (useSite && activeHost) {
+    for (const a of list) scores.set(a.id, siteScore(a, activeHost));
+  }
+  list.sort((a, b) => ((scores.get(b.id) || 0) - (scores.get(a.id) || 0)) || (b.pinned - a.pinned) || by(a, b));
   return list;
 }
 
@@ -630,20 +634,21 @@ let lastCounters = {};
 async function tick(force = false) {
   if (!force && (document.hidden || currentTab !== 'auth')) return;
   const now = Date.now();
-  for (const row of visibleTickRows) {
+  await Promise.all(visibleTickRows.map(async (row) => {
     const a = row.account;
     const { codeEl, nextEl, ring, secEl, fgEl } = row;
-    const period = a.period || 30;
+    const period = a.period || (a.type === 'motp' ? 10 : 30);
     const step = a.type === 'hotp' ? a.counter : Math.floor(now / 1000 / period);
 
     if (force || lastCounters[a.id] !== step || !codeEl.dataset.raw) {
       lastCounters[a.id] = step;
       try {
-        const code = await generateCode(a, now);
+        const [code, nextCode] = (nextEl && a.type !== 'hotp')
+          ? await Promise.all([generateCode(a, now), generateCode(a, now + period * 1000)])
+          : [await generateCode(a, now), null];
         codeEl.dataset.raw = code;
         codeEl.textContent = formatCode(code);
-        if (nextEl && a.type !== 'hotp') {
-          const nextCode = await generateCode(a, now + period * 1000);
+        if (nextEl && nextCode !== null) {
           nextEl.textContent = '→ ' + formatCode(nextCode);
           nextEl.dataset.raw = nextCode;
           nextEl.title = 'ক্লিক করলে পরবর্তী কোড কপি হবে';
@@ -663,7 +668,7 @@ async function tick(force = false) {
       }
       if (nextEl) nextEl.classList.toggle('show', settings.showNextCode !== false && !isHidden && left <= 8);
     }
-  }
+  }));
 }
 
 // ---------- lock ----------
@@ -772,13 +777,20 @@ $('#tabMail').onclick = () => switchTab('mail');
 $('#tabAutofill').onclick = () => switchTab('autofill');
 $('#tabVault').onclick = () => switchTab('vault');
 $('#reorderDoneBtn').onclick = () => { reorderMode = false; render(); toast('সাজানো সেভ হয়েছে ✅'); };
-$('#search').oninput = (e) => { query = e.target.value.trim(); render(); };
+let searchDebTimer = null;
+$('#search').oninput = (e) => {
+  query = e.target.value.trim();
+  clearTimeout(searchDebTimer);
+  searchDebTimer = setTimeout(() => render(), 60);
+};
 // Smart search: Enter copies the top match's code, Esc clears, "/" jumps to search.
 $('#search').onkeydown = async (e) => {
   if (e.key === 'Enter') {
+    clearTimeout(searchDebTimer); render();
     const first = document.querySelector('#list .card .code');
     if (first?.dataset.raw && (await copyText(first.dataset.raw, true))) toast('কোড কপি হয়েছে');
   } else if (e.key === 'Escape' && e.target.value) {
+    clearTimeout(searchDebTimer);
     e.stopPropagation(); e.target.value = ''; query = ''; render();
   }
 };
@@ -810,7 +822,7 @@ switchTab(settings.activeTab);
       return;
     }
   } catch {}
-  showLock();
+  showLock(true);
 })();
 setInterval(tick, 1000);
 startIdleLock(ctx);

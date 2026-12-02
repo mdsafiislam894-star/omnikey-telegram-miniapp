@@ -342,7 +342,7 @@
 
   function buildWeeklyDigest(vault, currentReport) {
     const stats = Array.isArray(vault && vault.weeklyStats) ? vault.weeklyStats : [];
-    const prev = stats.length >= 2 ? stats[stats.length - 2] : (stats[0] || null);
+    const prev = stats.length >= 1 ? stats[stats.length - 1] : null;
     const scoreDelta = prev ? (currentReport.overallScore - prev.score) : 0;
     const fixedLeaks = prev ? Math.max(0, (prev.leakedCount || 0) - currentReport.leaked.length) : 0;
     return {

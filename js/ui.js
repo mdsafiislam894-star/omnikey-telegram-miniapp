@@ -53,7 +53,7 @@ export function confirmDialog(title, text, okLabel = 'নিশ্চিত', da
       <button class="btn ${danger ? 'danger' : 'primary'}" id="yes">${esc(okLabel)}</button></div>`,
       { onClose: () => resolve(false) });
     m.el.querySelector('#no').onclick = () => m.close();
-    m.el.querySelector('#yes').onclick = () => { resolve(true); m.el.closest('.overlay').remove(); };
+    m.el.querySelector('#yes').onclick = () => { resolve(true); m.close(); };
   });
 }
 
@@ -71,7 +71,7 @@ export function inputDialog(title, { label = '', value = '', placeholder = '', t
       { onClose: () => resolve(null) });
     const inp = m.el.querySelector('#inp');
     setTimeout(() => { inp.focus(); inp.select?.(); }, 50);
-    const submit = () => { const v = inp.value; m.el.closest('.overlay').remove(); resolve(v); };
+    const submit = () => { const v = inp.value; resolve(v); m.close(); };
     m.el.querySelector('#no').onclick = () => m.close();
     m.el.querySelector('#yes').onclick = submit;
     inp.onkeydown = (e) => { if (e.key === 'Enter') submit(); };

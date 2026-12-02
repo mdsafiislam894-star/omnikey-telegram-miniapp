@@ -25,8 +25,9 @@
     if (t) {
       t.textContent = msg;
       t.hidden = false;
-      t.classList.add('show');
-      setTimeout(() => { t.classList.remove('show'); t.hidden = true; }, 2800);
+      t.className = 'toast show';
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => { t.className = 'toast'; }, 2800);
     }
   }
 

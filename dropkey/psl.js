@@ -145,14 +145,12 @@
     if (clean === 'localhost' || /^\d{1,3}(\.\d{1,3}){3}$/.test(clean) || clean.includes(':')) return clean;
     const parts = clean.split('.').filter(Boolean);
     if (parts.length <= 2) return clean;
-    if (parts.length >= 4 && PUBLIC_SUFFIXES.has(parts.slice(-3).join('.'))) {
-      return parts.slice(-4).join('.');
+    for (let i = Math.min(parts.length - 1, 4); i >= 2; i--) {
+      if (PUBLIC_SUFFIXES.has(parts.slice(-i).join('.'))) {
+        return parts.slice(-(i + 1)).join('.');
+      }
     }
-    const tail2 = parts.slice(-2).join('.');
-    if (PUBLIC_SUFFIXES.has(tail2)) {
-      return parts.slice(-3).join('.');
-    }
-    return tail2;
+    return parts.slice(-2).join('.');
   }
 
   root.DropKeyPSL = {

@@ -186,7 +186,9 @@
     vault[colKey] = vault[colKey] || [];
     entry.item.updatedAt = Date.now();
     vault[colKey].unshift(entry.item);
-    if (vault.deletedIds && entry.item.id) delete vault.deletedIds[entry.item.id];
+    vault.deletedIds = vault.deletedIds || {};
+    vault.deletedIds['trash:' + trashId] = Date.now();
+    if (entry.item.id) delete vault.deletedIds[entry.item.id];
     recordAccess(vault, 'restore', entry.itemType, entry.item.id, entry.item.name || entry.item.title || 'Item');
     return entry.item;
   }
@@ -298,7 +300,7 @@
     return JSON.parse(new TextDecoder().decode(plaintext));
   }
 
-  async function getSettings() {
+  async function getSettingsUnsafe() {
     const res = await chrome.storage.local.get([SETTINGS_STORAGE_KEY, LEGACY_SETTINGS_KEY]);
     const raw = res[SETTINGS_STORAGE_KEY] || res[LEGACY_SETTINGS_KEY] || {};
     const merged = { ...DEFAULT_SETTINGS, ...raw };
@@ -320,12 +322,25 @@
     return merged;
   }
 
+  async function getSettings() {
+    if (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request) {
+      return navigator.locks.request('dropkey-settings-lock', getSettingsUnsafe);
+    }
+    return getSettingsUnsafe();
+  }
+
   async function saveSettings(partial) {
-    const clean = { ...partial };
-    delete clean.passkeyPin;
-    const next = { ...(await getSettings()), ...clean };
-    await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: next });
-    return next;
+    const run = async () => {
+      const clean = { ...partial };
+      delete clean.passkeyPin;
+      const next = { ...(await getSettingsUnsafe()), ...clean };
+      await chrome.storage.local.set({ [SETTINGS_STORAGE_KEY]: next });
+      return next;
+    };
+    if (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request) {
+      return navigator.locks.request('dropkey-settings-lock', run);
+    }
+    return run();
   }
 
   async function getMasterMeta() {
@@ -374,9 +389,25 @@
   async function unlockWithMasterPassword(masterPassword) {
     const meta = await getMasterMeta();
     if (!meta || !meta.enabled || !meta.salt) throw new Error('মাস্টার পাসওয়ার্ড চালু নেই');
+    const guardKey = 'dk_mp_guard_v1';
+    const gObj = await chrome.storage.local.get(guardKey);
+    const guard = gObj[guardKey] || { fails: 0, until: 0 };
+    if (guard.until && Date.now() < guard.until) {
+      const waitSec = Math.ceil((guard.until - Date.now()) / 1000);
+      throw new Error(`অনেকবার ভুল মাস্টার পাসওয়ার্ড — ${waitSec} সেকেন্ড পরে চেষ্টা করুন`);
+    }
     const mpSalt = fromB64(meta.salt);
     const mpKey = await deriveKey(String(masterPassword || ''), mpSalt, meta.iter || KDF_ITERATIONS);
-    const vault = await loadVault(mpKey, meta.storageKey);
+    let vault;
+    try {
+      vault = await loadVault(mpKey, meta.storageKey);
+    } catch (err) {
+      const fails = (guard.fails || 0) + 1;
+      const until = fails >= 5 ? Date.now() + 60000 : 0;
+      await chrome.storage.local.set({ [guardKey]: { fails: fails >= 5 ? 0 : fails, until } });
+      throw err;
+    }
+    await chrome.storage.local.remove(guardKey);
     await setRamSession(mpKey, mpSalt, meta.account, meta.storageKey);
     try { if (chrome.alarms && chrome.alarms.create) chrome.alarms.create('dropkey_autolock', { delayInMinutes: Math.max(1, Number(meta.autoLockMinutes) || 15) }); } catch (_) {}
     return { vault, key: mpKey, salt: mpSalt, storageKey: meta.storageKey, account: meta.account };
@@ -447,6 +478,15 @@
     const isLocal = !account || account.provider === 'local';
     const sub = (account && account.sub) || 'local-default';
     const storageKey = vaultKeyForSub(sub);
+    const mpMeta = await getMasterMeta();
+    if (mpMeta && mpMeta.enabled && mpMeta.storageKey === storageKey) {
+      const sess = await getSession();
+      if (sess) {
+        const vault = await loadVault(sess.key, sess.storageKey);
+        return { vault, key: sess.key, salt: sess.salt, storageKey: sess.storageKey };
+      }
+      throw new Error('MASTER_LOCKED');
+    }
     const { key, salt } = await deriveAccountKey(sub, isLocal);
     const res = await chrome.storage.local.get([storageKey, LEGACY_VAULT_KEY]);
     let vault = null;
@@ -505,7 +545,9 @@
     pruneTombstones(vault);
     purgeExpiredTrash(vault);
     vault.updatedAt = Date.now();
-    const envelope = await encryptJSON(vault, key, salt, 150000);
+    const mpMeta = await getMasterMeta();
+    const iter = (mpMeta && mpMeta.enabled && mpMeta.storageKey === storageKey) ? (mpMeta.iter || KDF_ITERATIONS) : 150000;
+    const envelope = await encryptJSON(vault, key, salt, iter);
     await chrome.storage.local.set({ [storageKey]: envelope });
     return envelope;
   }

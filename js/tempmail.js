@@ -569,8 +569,13 @@ export function createTempMailController(container) {
 
     document.body.appendChild(reader);
 
+    let activeRo = null;
     const onKey = (ev) => { if (ev.key === 'Escape') closeReader(); };
-    const closeReader = () => { document.removeEventListener('keydown', onKey); reader.remove(); };
+    const closeReader = () => {
+      document.removeEventListener('keydown', onKey);
+      if (activeRo) { try { activeRo.disconnect(); } catch {} activeRo = null; }
+      reader.remove();
+    };
     document.addEventListener('keydown', onKey);
     reader.querySelector('#frBack').onclick = closeReader;
     reader.querySelector('#frDel').onclick = async () => {
@@ -613,8 +618,11 @@ export function createTempMailController(container) {
 
       let foundLink = pickLink(full);
       if (!foundLink) {
-        const m = `${full.html || ''} ${full.text || ''}`.match(/https?:\/\/[^\s<>"'`)\]}]+/i);
-        if (m && !/unsubscribe|privacy|terms|support|help/i.test(m[0])) foundLink = m[0].replace(/[.,;:!?]+$/, '');
+        const isBadUrl = (u) => /\.(png|jpe?g|gif|svg|webp|ico|css|js|woff2?)(\?|$)/i.test(u) || /:\/\/([^/]*\.)?(w3\.org|schema\.org)\b/i.test(u) || /unsubscribe|privacy|terms/i.test(u);
+        const urls = (`${full.html || ''} ${full.text || ''}`.match(/https?:\/\/[^\s<>"'`)\]}]+/gi) || [])
+          .map((u) => u.replace(/[.,;:!?]+$/, ''))
+          .filter((u) => !isBadUrl(u));
+        foundLink = urls.find((u) => /verify|confirm|activate|token|auth|login|magic|reset|otp/i.test(u)) || urls[0] || '';
       }
       if (foundLink) {
         const lbox = reader.querySelector('#frLinkBox');
@@ -683,7 +691,11 @@ export function createTempMailController(container) {
             fit();
             setTimeout(fit, 250);
             setTimeout(fit, 900);
-            if (d.body && typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(d.body);
+            if (d.body && typeof ResizeObserver !== 'undefined') {
+              if (activeRo) { try { activeRo.disconnect(); } catch {} }
+              activeRo = new ResizeObserver(fit);
+              activeRo.observe(d.body);
+            }
             d.querySelectorAll('img').forEach((img) => { img.addEventListener('load', fit); img.addEventListener('error', fit); });
             d.addEventListener('click', (ev) => {
               const a = ev.target.closest?.('a');
@@ -967,7 +979,14 @@ export function createTempMailController(container) {
     }));
   }
 
+  let initInflight = null;
   async function init() {
+    if (initInflight) return initInflight;
+    initInflight = doInit().finally(() => { initInflight = null; });
+    return initInflight;
+  }
+
+  async function doInit() {
     if (state.initialized) {
       const latest = await getExtStorage(['clientId', 'activeAddr']);
       if (latest.clientId && latest.clientId !== state.clientId) {
@@ -1072,10 +1091,20 @@ export function createTempMailController(container) {
     activate() {
       active = true;
       render();
-      init();
+      init().then(() => {
+        if (active && !state.evtSource) connectSSE();
+        if (active && !state.pollTimer) {
+          state.pollTimer = setInterval(() => {
+            if (active && !document.hidden) fetchMessages(false);
+          }, state.liveState === 'live' ? 4500 : 2200);
+        }
+      }).catch(() => {});
     },
     deactivate() {
       active = false;
+      if (state.evtSource) { try { state.evtSource.close(); } catch {} state.evtSource = null; }
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
     },
     openServerConfig: openMailSettingsModal,
   };

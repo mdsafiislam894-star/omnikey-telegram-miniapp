@@ -28,10 +28,17 @@ export function hostTokens(host) {
 // 0 = no match, higher = better match
 export function siteScore(account, host) {
   if (!host) return 0;
-  const tokens = hostTokens(host);
-  if (!tokens.length) return 0;
-  const issuer = compact(account.issuer), name = compact(account.name);
+  const cleanHost = String(host || '').toLowerCase().replace(/^www\./, '').trim();
   let best = 0;
+  const customDoms = String(account?.domains || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+  for (const d of customDoms) {
+    const dc = d.replace(/^www\./, '').trim();
+    if (!dc) continue;
+    if (cleanHost === dc || cleanHost.endsWith('.' + dc)) best = Math.max(best, 5);
+  }
+  const tokens = hostTokens(host);
+  if (!tokens.length) return best;
+  const issuer = compact(account.issuer), name = compact(account.name);
   for (const tk of tokens) {
     const words = [tk, ...(ALIASES[tk] || [])];
     for (const w of words) {

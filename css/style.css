@@ -961,9 +961,8 @@ html, body { min-width: 400px; min-height: 600px; }
   line-height: 1.3;
   letter-spacing: -.01em;
   white-space: nowrap;
-  overflow: visible;
-  text-overflow: clip;
-  word-break: keep-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tm-btn-grad {
   background: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);

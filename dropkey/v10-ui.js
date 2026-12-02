@@ -45,14 +45,14 @@
     st.textContent = `
       .dk-v10-ov { position:fixed;inset:0;z-index:9999;background:rgba(10,15,32,.62);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:8px; }
       .dk-v10-sheet { background:var(--surface-solid,var(--surface,#fff));color:var(--text,#0f172a);border:1px solid var(--border,rgba(148,163,184,.32));border-radius:18px;width:100%;max-width:430px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 54px rgba(2,6,23,.38);overflow:hidden; }
-      .dk-v10-head { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border-soft,rgba(148,163,184,.22));background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#2563eb) 8%,transparent),transparent); }
-      .dk-v10-sync-pill { font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft,rgba(37,99,235,.12));color:var(--accent,#2563eb);display:inline-flex;align-items:center;gap:4px;white-space:nowrap; }
+      .dk-v10-head { flex:none;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border-soft,rgba(148,163,184,.22));background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#2563eb) 8%,transparent),transparent); }
+      .dk-v10-tabs-bar { flex:none;flex-shrink:0;padding:8px 13px 7px;border-bottom:1px solid var(--border-soft,rgba(148,163,184,.18));background:var(--surface-solid,var(--surface,#fff)); }
+      .dk-v10-sync-pill { font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft,rgba(37,99,235,.12));color:var(--accent,#2563eb);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0; }
       .dk-v10-sync-pill.syncing { background:rgba(245,158,11,.15);color:#d97706; }
       .dk-v10-sync-pill.ok { background:rgba(16,185,129,.15);color:#059669; }
-      .dk-v10-body { padding:11px 13px 13px;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:10px; }
-      .dk-mi-tabs { display:flex;gap:5px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none; }
-      .dk-mi-tabs::-webkit-scrollbar { display:none; }
-      .dk-mi-tab { flex:0 0 auto;padding:5px 10px;border-radius:999px;border:1px solid var(--border,rgba(148,163,184,.35));background:transparent;color:var(--text,#0f172a);cursor:pointer;font-size:11px;font-weight:700;transition:all .16s ease;white-space:nowrap; }
+      .dk-v10-body { flex:1 1 auto;min-height:0;padding:10px 13px 13px;overflow-y:auto;font-size:12px;display:flex;flex-direction:column;gap:9px; }
+      .dk-mi-tabs { display:flex;flex-wrap:wrap;gap:5px; }
+      .dk-mi-tab { flex:0 0 auto;padding:4px 8.5px;border-radius:999px;border:1px solid var(--border,rgba(148,163,184,.35));background:transparent;color:var(--text,#0f172a);cursor:pointer;font-size:10.5px;line-height:1.25;font-weight:700;transition:all .16s ease;white-space:nowrap; }
       .dk-mi-tab.on { background:var(--grad-drop,linear-gradient(135deg,#2563eb,#1d4ed8));color:#fff;border-color:transparent;box-shadow:0 4px 12px var(--accent-glow,rgba(37,99,235,.32)); }
       .dk-card-topbar { display:flex;align-items:center;justify-content:space-between;gap:8px; }
       .dk-card-add-btn { padding:6px 11px;border-radius:10px;border:none;background:var(--grad-drop,linear-gradient(135deg,#2563eb,#1d4ed8));color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px;box-shadow:0 4px 12px var(--accent-glow,rgba(37,99,235,.28));transition:transform .14s ease; }
@@ -193,11 +193,12 @@
       <div class="dk-v10-sheet">
         <div class="dk-v10-head">
           <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-            <strong style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</strong>
+            <strong style="font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(title)}</strong>
             ${opts.showSyncPill ? '<span id="dk-v10-sync-pill" class="dk-v10-sync-pill ok">☁️ অটো-সিঙ্ক চালু</span>' : ''}
           </div>
           <button id="dk-v10-mclose" style="background:transparent;border:none;font-size:18px;cursor:pointer;color:inherit;flex:none;">✕</button>
         </div>
+        ${opts.subHeaderHtml ? `<div class="dk-v10-tabs-bar">${opts.subHeaderHtml}</div>` : ''}
         <div id="dk-v10-mbody" class="dk-v10-body">${bodyHtml}</div>
       </div>`;
     document.body.appendChild(ov);
@@ -220,7 +221,6 @@
     const isGoogle = Boolean(sess && sess.account && sess.account.provider === 'google');
 
     openV10Modal('DropKey Wallet & ওয়েব সিক্রেট', `
-      <div class="dk-mi-tabs" id="dk-mi-tabs"></div>
       <div id="dk-mi-main" style="display:flex;flex-direction:column;gap:8px;"></div>
     `, (body, close) => {
       let activeTab = initialTab;
@@ -257,7 +257,8 @@
           { id: 'documents', label: `🇧🇩 ডকুমেন্ট (${(curVault.documents || []).length})` },
           { id: 'developerItems', label: `💻 Dev (${(curVault.developerItems || []).length})` }
         ];
-        const bar = body.querySelector('#dk-mi-tabs');
+        const bar = document.getElementById('dk-mi-tabs');
+        if (!bar) return;
         bar.innerHTML = tabs.map(t => `<button data-tab="${t.id}" class="dk-mi-tab ${t.id === activeTab ? 'on' : ''}">${t.label}</button>`).join('');
         bar.querySelectorAll('button').forEach(b => b.onclick = () => {
           activeTab = b.dataset.tab;
@@ -438,7 +439,7 @@
             <span style="font-size:11px;opacity:.75;">সুরক্ষিত AES-256-GCM কার্ড ওয়ালেট</span>
             <button id="dk-open-new-card" class="dk-card-add-btn">+ নতুন কার্ড যোগ করুন</button>
           </div>
-          <div id="dk-cards-stack" style="display:flex;flex-direction:column;gap:9px;max-height:330px;overflow-y:auto;padding-right:2px;"></div>
+          <div id="dk-cards-stack" style="display:flex;flex-direction:column;gap:9px;"></div>
         `;
         mainEl.querySelector('#dk-open-new-card').onclick = () => { editingCardId = null; cardFormOpen = true; renderTab(); };
         const stack = mainEl.querySelector('#dk-cards-stack');
@@ -547,7 +548,7 @@
             <span style="font-size:11px;opacity:.75;">${items.length}টি সংরক্ষিত আইটেম</span>
             <button id="dk-other-toggle" class="dk-card-add-btn">${otherFormOpen ? '← তালিকা দেখুন' : addLabelMap[activeTab]}</button>
           </div>
-          <div id="dk-mi-list" style="display:${otherFormOpen ? 'none' : 'flex'};flex-direction:column;gap:7px;max-height:290px;overflow-y:auto;"></div>
+          <div id="dk-mi-list" style="display:${otherFormOpen ? 'none' : 'flex'};flex-direction:column;gap:7px;"></div>
           <div id="dk-mi-form" style="display:${otherFormOpen ? 'flex' : 'none'};flex-direction:column;gap:7px;"></div>
         `;
         mainEl.querySelector('#dk-other-toggle').onclick = () => { otherFormOpen = !otherFormOpen; renderTab(); };
@@ -681,7 +682,7 @@
       }
 
       renderTab();
-    }, { showSyncPill: true });
+    }, { showSyncPill: true, subHeaderHtml: '<div class="dk-mi-tabs" id="dk-mi-tabs"></div>' });
   }
 
   // ==================== 2. TRASH (30-DAY RECYCLE BIN), ACCESS LOG & PER-SITE RULES ====================

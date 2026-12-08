@@ -788,9 +788,9 @@ export function createTempMailController(container) {
           <button class="btn sm" id="tmFillBtn" title="বর্তমান ট্যাবে ইমেইল অটো-ফিল">${ic('boltFull','sm')} ফিল</button>
           <button class="btn sm tm-more-btn ${showMore ? 'active' : ''}" id="tmMoreToggle">আরও ${showMore ? '▴' : '▾'}</button>
         </div>
-        <div class="mini-muted" style="font-size:10.5px;margin:-2px 0 8px;display:flex;align-items:center;gap:5px">
+        <div class="mini-muted" style="font-size:10.5px;margin:-2px 0 8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
           <span style="color:var(--ok);font-weight:700">⚡ Catch-All চালু:</span>
-          <span>যেকোনো নাম@${esc((state.domains && state.domains[0]) || 'safix.tech')} বসালেই মেইল আসবে</span>
+          <span>যেকোনো নাম@${(state.domains || ['safix.tech', 'mdsafiislam.tech']).map((d) => esc(d)).join(' / @')} বসালেই মেইল আসবে</span>
         </div>
 
         ${showMore ? `

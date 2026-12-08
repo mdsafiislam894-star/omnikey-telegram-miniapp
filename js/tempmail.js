@@ -233,7 +233,7 @@ export function createTempMailController(container) {
       if (knownMsgIds === null) {
         knownMsgIds = new Set(incoming.map((m) => m.id));
       } else {
-        for (const m of incoming) {
+        for (const m of [...incoming].reverse()) {
           if (!knownMsgIds.has(m.id)) {
             knownMsgIds.add(m.id);
             if (!m.read) handleIncomingNewMessage(m);
@@ -258,21 +258,112 @@ export function createTempMailController(container) {
     }
   }
 
-  function handleIncomingNewMessage(msg) {
+  let pendingOtp = null; // { otp, msgId, sender, ts }
+  let copyHooksReady = false;
+  let lastAutoOtpKey = '';
+
+  async function attemptOtpCopy(otp, { auto = false, msgId = '', sender = 'Temp Mail', quietIfFail = false } = {}) {
+    const code = String(otp || '').trim();
+    if (!code) return false;
+    const ok = await copyText(code, { auto });
+    if (ok) {
+      if (pendingOtp && pendingOtp.otp === code) pendingOtp = null;
+      window.__omnikeyTg?.haptic?.('success');
+      toast(`🔑 OTP কোড ${code} অটো-কপি হয়েছে ✓`, '', null, 4500);
+      return true;
+    }
+    pendingOtp = { otp: code, msgId, sender, ts: Date.now() };
+    armPendingOtpHooks();
+    if (!quietIfFail) {
+      toast(`🔑 নতুন OTP: ${code} — কপি করতে ট্যাপ করুন`, 'কপি', async () => {
+        const clickedOk = await copyText(code);
+        if (clickedOk) {
+          if (pendingOtp?.otp === code) pendingOtp = null;
+          window.__omnikeyTg?.haptic?.('success');
+          toast(`🔑 OTP কোড ${code} কপি হয়েছে ✓`, '', null, 3500);
+        } else {
+          toast(`OTP ${code} কপি ব্যর্থ হয়েছে — আবার ট্যাপ করুন`);
+        }
+      }, 12000);
+    }
+    return false;
+  }
+
+  function armPendingOtpHooks() {
+    if (copyHooksReady) return;
+    copyHooksReady = true;
+    let flushing = false;
+    const flush = async (ev, fromGesture) => {
+      if (flushing || !pendingOtp) return;
+      if (Date.now() - pendingOtp.ts > 5 * 60 * 1000) {
+        pendingOtp = null;
+        return;
+      }
+      const target = ev?.target;
+      if (fromGesture && target?.closest?.('[data-motp], #frCopyOtp, #frFillOtp, #frCopyLink, #tmCopyBtn, #tmFillBtn, #toast button')) {
+        const btnCode = target.closest('[data-motp]')?.dataset?.motp;
+        if (btnCode && btnCode === pendingOtp.otp) pendingOtp = null;
+        return;
+      }
+      const item = pendingOtp;
+      flushing = true;
+      try {
+        await attemptOtpCopy(item.otp, { auto: !fromGesture, msgId: item.msgId, sender: item.sender, quietIfFail: true });
+      } finally {
+        flushing = false;
+      }
+    };
+    ['pointerup', 'touchend', 'click', 'keydown'].forEach((evt) => {
+      window.addEventListener(evt, (e) => flush(e, true), { capture: true, passive: true });
+    });
+    ['focus', 'pageshow'].forEach((evt) => {
+      window.addEventListener(evt, (e) => flush(e, false), { passive: true });
+    });
+    document.addEventListener('visibilitychange', (e) => {
+      if (!document.hidden) flush(e, false);
+    }, { passive: true });
+    try {
+      const twa = window.Telegram?.WebApp;
+      twa?.onEvent?.('activated', () => flush(null, false));
+      twa?.onEvent?.('viewportChanged', () => flush(null, false));
+    } catch {}
+  }
+
+  async function handleIncomingNewMessage(msg) {
     if (!msg) return;
+    const msgKey = String(msg.id || `${msg.subject || ''}:${msg.date || ''}`);
     if (!state.messages.some((m) => m.id === msg.id)) {
       state.messages.unshift(msg);
       lastSig = msgSig(state.messages);
       if (active) render();
       updateBadge();
     }
-    if (msg.id) loadFull(msg.id).catch(() => {});
-    if (knownMsgIds) knownMsgIds.add(msg.id);
+    if (knownMsgIds && msg.id) knownMsgIds.add(msg.id);
     playChime();
     chrome.runtime?.sendMessage?.({ type: 'BROADCAST_MAIL_POPUP', mail: { id: msg.id, sender: msg.service?.name || msg.from || 'Temp Mail', subject: msg.subject || '(কোনো বিষয় নেই)', otp: msg.otp || '', link: pickLink(msg) } }).catch?.(() => {});
-    if (msg.otp && state.autoCopy) {
-      copyText(msg.otp);
-      toast(`🔑 OTP কোড ${msg.otp} অটো-কপি হয়েছে!`);
+
+    let resolvedOtp = String(msg.otp || '').trim();
+    if (!resolvedOtp && msg.id) {
+      try {
+        const full = await loadFull(msg.id);
+        if (full?.otp) {
+          resolvedOtp = String(full.otp).trim();
+          const idx = state.messages.findIndex((m) => m.id === msg.id);
+          if (idx >= 0 && !state.messages[idx].otp) {
+            state.messages[idx] = { ...state.messages[idx], otp: resolvedOtp };
+            if (active) render();
+          }
+        }
+      } catch {}
+    } else if (msg.id) {
+      loadFull(msg.id).catch(() => {});
+    }
+
+    if (resolvedOtp && state.autoCopy) {
+      const dedup = `${msgKey}:${resolvedOtp}`;
+      if (lastAutoOtpKey === dedup) return;
+      lastAutoOtpKey = dedup;
+      await attemptOtpCopy(resolvedOtp, { auto: true, msgId: msg.id || '', sender: msg.service?.name || msg.from || 'Temp Mail' });
     } else {
       toast(`📩 নতুন মেইল: ${msg.service?.name || msg.from || 'Temp Mail'}`);
     }
@@ -607,13 +698,19 @@ export function createTempMailController(container) {
             <button class="btn sm" id="frCopyOtp">${ic('copy','sm')} কপি</button>
           </div>`;
         box.querySelector('#frFillOtp').onclick = async () => {
-          await copyText(full.otp);
+          const copied = await copyText(full.otp);
+          if (copied && pendingOtp?.otp === full.otp) pendingOtp = null;
           try {
             const ok = await autofillOtpInActiveTab(full.otp);
-            toast(ok ? `OTP ${full.otp} অটো-ফিল হয়েছে ⚡` : `OTP ${full.otp} কপি হয়েছে ✓`);
-          } catch { toast(`OTP ${full.otp} কপি হয়েছে ✓`); }
+            if (ok) toast(`OTP ${full.otp} অটো-ফিল হয়েছে ⚡`);
+            else toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`);
+          } catch { toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`); }
         };
-        box.querySelector('#frCopyOtp').onclick = async () => { await copyText(full.otp); toast(`OTP ${full.otp} কপি হয়েছে ✓`); };
+        box.querySelector('#frCopyOtp').onclick = async () => {
+          const copied = await copyText(full.otp);
+          if (copied && pendingOtp?.otp === full.otp) pendingOtp = null;
+          toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`);
+        };
       }
 
       let foundLink = pickLink(full);
@@ -966,11 +1063,13 @@ export function createTempMailController(container) {
       if (otpBtn) {
         e.stopPropagation();
         const code = otpBtn.dataset.motp;
-        await copyText(code);
+        const copied = await copyText(code);
+        if (copied && pendingOtp?.otp === code) pendingOtp = null;
         try {
           const ok = await autofillOtpInActiveTab(code);
-          toast(ok ? `🔑 OTP ${code} অটো-ফিল ও কপি হয়েছে ⚡` : `✓ OTP কোড ${code} কপি হয়েছে!`);
-        } catch { toast(`✓ OTP কোড ${code} কপি হয়েছে!`); }
+          if (ok) toast(`🔑 OTP ${code} অটো-ফিল ও কপি হয়েছে ⚡`);
+          else toast(copied ? `✓ OTP কোড ${code} কপি হয়েছে!` : `OTP ${code} কপি ব্যর্থ হয়েছে — আবার ট্যাপ করুন`);
+        } catch { toast(copied ? `✓ OTP কোড ${code} কপি হয়েছে!` : `OTP ${code} কপি ব্যর্থ হয়েছে — আবার ট্যাপ করুন`); }
         return;
       }
       const lnBtn = e.target.closest('[data-mlink]');

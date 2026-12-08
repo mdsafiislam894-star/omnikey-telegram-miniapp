@@ -112,14 +112,61 @@ export function formatCode(code) {
 let sensitiveHook = null;
 export const setSensitiveCopyHook = (fn) => { sensitiveHook = fn; };
 
-// sensitive = true for 2FA codes: the clipboard is wiped again 30 s later (see guard.js).
-export async function copyText(text, sensitive = false) {
-  let ok = false;
-  try { await navigator.clipboard.writeText(text); ok = true; } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text; document.body.appendChild(ta); ta.select();
-    ok = document.execCommand('copy'); ta.remove();
+function execCommandCopy(val) {
+  let ta = null;
+  const prevActive = document.activeElement;
+  try {
+    ta = document.createElement('textarea');
+    ta.value = val;
+    ta.setAttribute('readonly', '');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;padding:0;border:0;outline:none;background:transparent;color:transparent;opacity:0.01;font-size:16px;pointer-events:none;z-index:-1;';
+    document.body.appendChild(ta);
+    ta.focus({ preventScroll: true });
+    ta.select();
+    try { ta.setSelectionRange(0, val.length); } catch {}
+    const copied = Boolean(document.execCommand && document.execCommand('copy'));
+    ta.remove();
+    ta = null;
+    if (prevActive && prevActive !== document.body && prevActive.isConnected) {
+      try { prevActive.focus({ preventScroll: true }); } catch {}
+    }
+    return copied;
+  } catch {
+    try { ta?.remove(); } catch {}
+    return false;
   }
+}
+
+// sensitive = true for 2FA codes: the clipboard is wiped again 30 s later (see guard.js).
+export async function copyText(text, sensitiveOrOpts = false) {
+  const val = String(text ?? '');
+  if (!val) return false;
+  const sensitive = typeof sensitiveOrOpts === 'boolean' ? sensitiveOrOpts : Boolean(sensitiveOrOpts?.sensitive);
+  const autoMode = typeof sensitiveOrOpts === 'object' && sensitiveOrOpts?.auto === true;
+  const isExtContext = typeof location !== 'undefined' && location.protocol === 'chrome-extension:';
+  const hasFocus = typeof document.hasFocus === 'function' ? document.hasFocus() : true;
+  const hasGesture = !navigator.userActivation || navigator.userActivation.isActive;
+
+  let ok = false;
+  // On mobile WebView, avoid silent background clipboard calls when unfocused so OS restrictions are never masked.
+  if (!autoMode || isExtContext || hasFocus) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(val);
+        ok = true;
+      }
+    } catch {}
+  }
+
+  // Fallback via execCommand('copy'):
+  // - Always allowed on user interaction or inside chrome-extension://
+  // - In silent autoMode outside extensions, require focus + active user activation
+  if (!ok && (!autoMode || isExtContext || (hasFocus && hasGesture))) {
+    ok = execCommandCopy(val);
+  }
+
   if (ok && sensitive) { try { sensitiveHook?.(); } catch {} }
   return ok;
 }

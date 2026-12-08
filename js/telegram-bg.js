@@ -3,7 +3,7 @@ import { safiHandlers } from '../safi/bg-safi.js';
 import { generateCode, secondsLeft, parseOtpauth } from './otp.js';
 import { decodeMigration } from './migration.js';
 import { loadVault, saveVault, addAccounts, emptyVault, mergeVaults } from './store.js';
-import { GOOGLE_CLIENT_ID, SCOPES } from './config.js';
+import { GOOGLE_CLIENT_ID, SCOPES, TEMP_MAIL_CONFIG } from './config.js';
 import { refreshWithPermanentToken, launchPkceCodeFlow, loadOAuthClientSecret, resolveActiveClientId } from './drive-core.js';
 import { toast, openModal, esc } from './ui.js';
 import { ic } from './icons.js';
@@ -18,15 +18,25 @@ function generateClientId() {
 }
 
 async function ensureInitialStorage() {
-  const st = await chrome.storage.local.get(['clientId', 'serverUrl', 'autoCopy', 'notify', 'sound', 'prefDomain', 'activeAddr']);
+  const canonicalId = TEMP_MAIL_CONFIG.defaultClientId || 'ext_dadcdae2840b34deb858e9dd12f42036';
+  const st = await chrome.storage.local.get(['clientId', 'mailClientIdManualAt', 'serverUrl', 'autoCopy', 'notify', 'sound', 'prefDomain', 'activeAddr']);
   const patch = {};
-  if (!st.clientId) patch.clientId = generateClientId();
+  if (!st.clientId) patch.clientId = canonicalId;
   if (!st.serverUrl) patch.serverUrl = DEFAULT_SERVER;
   if (st.autoCopy === undefined) patch.autoCopy = true;
   if (st.notify === undefined) patch.notify = true;
   if (st.sound === undefined) patch.sound = true;
   if (st.prefDomain === undefined) patch.prefDomain = -1;
   if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+
+  // Auto-align Telegram Mini App clientId with linked bot inbox unless manually overridden
+  try {
+    const botStatus = await tg()?.getBotMailAlertStatus?.();
+    if (botStatus?.ok && botStatus.clientId && !st.mailClientIdManualAt && botStatus.clientId !== (patch.clientId || st.clientId)) {
+      await chrome.storage.local.set({ clientId: botStatus.clientId, activeAddr: '', activeAddrId: '' });
+      window.__omnikeyTgShim?.broadcastRuntimeMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: botStatus.clientId });
+    }
+  } catch {}
 }
 ensureInitialStorage();
 

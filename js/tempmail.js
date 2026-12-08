@@ -744,7 +744,7 @@ export function createTempMailController(container) {
       if (state.filter === 'otp' && !m.otp) return false;
       if (state.filter === 'link' && (m.otp || !pickLink(m))) return false;
       if (qLower) {
-        const hay = `${m.from || ''} ${m.subject || ''} ${m.otp || ''} ${m.service?.name || ''}`.toLowerCase();
+        const hay = `${m.to || m.addr || ''} ${m.from || ''} ${m.subject || ''} ${m.otp || ''} ${m.service?.name || ''}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
@@ -788,6 +788,10 @@ export function createTempMailController(container) {
           <button class="btn sm" id="tmFillBtn" title="বর্তমান ট্যাবে ইমেইল অটো-ফিল">${ic('boltFull','sm')} ফিল</button>
           <button class="btn sm tm-more-btn ${showMore ? 'active' : ''}" id="tmMoreToggle">আরও ${showMore ? '▴' : '▾'}</button>
         </div>
+        <div class="mini-muted" style="font-size:10.5px;margin:-2px 0 8px;display:flex;align-items:center;gap:5px">
+          <span style="color:var(--ok);font-weight:700">⚡ Catch-All চালু:</span>
+          <span>যেকোনো নাম@${esc((state.domains && state.domains[0]) || 'safix.tech')} বসালেই মেইল আসবে</span>
+        </div>
 
         ${showMore ? `
           <div class="tm-drawer" id="tmMoreDrawer">
@@ -829,6 +833,7 @@ export function createTempMailController(container) {
                     <span class="mini-muted">${esc(formatBengaliTime(msg.date))}</span>
                   </div>
                   <div class="name">${esc(msg.subject || '(কোনো বিষয় নেই)')}</div>
+                  ${msg.to ? `<div class="mini-muted" style="font-size:10.5px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">📩 ${esc(msg.to)}</div>` : ''}
                 </div>
                 ${msg.otp ? `
                   <button class="tm-otp-pill" data-motp="${esc(msg.otp)}" title="ক্লিক করলে কপি ও অটো-ফিল হবে">
@@ -1020,9 +1025,11 @@ export function createTempMailController(container) {
     state.prefDomain = st.prefDomain !== undefined ? st.prefDomain : -1;
 
     if (!state.clientId) {
-      const bytes = new Uint8Array(16);
-      crypto.getRandomValues(bytes);
-      state.clientId = 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      state.clientId = TEMP_MAIL_CONFIG.defaultClientId || (() => {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      })();
       await setExtStorage({ clientId: state.clientId });
     }
     if (active) render();

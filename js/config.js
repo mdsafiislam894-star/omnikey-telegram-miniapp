@@ -19,6 +19,7 @@ export const BACKUP_FILE_NAME = 'authenticator-pro-backup.json';
 // Ariyan Temp Mail / Mail Bot Server Configuration
 export const TEMP_MAIL_CONFIG = {
   serverUrl: 'https://omnikey-tempmail.omnikey-mdsafi.workers.dev',
+  defaultClientId: 'ext_dadcdae2840b34deb858e9dd12f42036',
   telegramBotUrl: 'https://t.me/checkermail420_bot',
   telegramBotHandle: '@checkermail420_bot',
   customDomains: ['safix.tech', 'mdsafiislam.tech'],

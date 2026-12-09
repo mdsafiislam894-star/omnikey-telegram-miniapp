@@ -154,9 +154,163 @@ export function newAccount(fields) {
 }
 
 export function sameSecret(a, b) {
-  return a.secret.replace(/=/g, '') === b.secret.replace(/=/g, '') &&
+  return String(a?.secret || '').replace(/[=\s]+/g, '').toUpperCase() === String(b?.secret || '').replace(/[=\s]+/g, '').toUpperCase() &&
     (a.issuer || '').toLowerCase() === (b.issuer || '').toLowerCase() &&
     (a.name || '').toLowerCase() === (b.name || '').toLowerCase();
+}
+
+function normDomList(domainsStr) {
+  return String(domainsStr || '').toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^www\./, '').trim()).filter(Boolean);
+}
+
+function baseDomLite(h) {
+  const parts = String(h || '').toLowerCase().replace(/^www\./, '').split('.').filter(Boolean);
+  if (parts.length <= 2) return parts.join('.');
+  const t2 = parts.slice(-2).join('.');
+  return /^(co|com|org|net|gov|edu|ac|gen|nom|ne)\.[a-z]{2,3}$/.test(t2) && parts.length >= 3 ? parts.slice(-3).join('.') : t2;
+}
+
+function normServiceKey(acc) {
+  const iss = String(acc?.issuer || '').trim().toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g, '');
+  if (iss === 'gmail' || iss === 'googlemail') return 'google';
+  if (iss === 'live' || iss === 'outlook' || iss === 'hotmail') return 'microsoft';
+  if (iss) return iss;
+  const nm = String(acc?.name || '').trim().toLowerCase();
+  const dom = nm.includes('@') ? nm.split('@')[1] : '';
+  if (dom === 'gmail.com' || dom === 'googlemail.com') return 'google';
+  if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com'].includes(dom)) return 'microsoft';
+  const doms = normDomList(acc?.domains);
+  if (doms.length) return baseDomLite(doms[0]).split('.')[0] || '';
+  return '';
+}
+
+export function isSameAccountIdentity(a, b) {
+  if (!a || !b) return false;
+  const nameA = String(a.name || '').trim().toLowerCase();
+  const nameB = String(b.name || '').trim().toLowerCase();
+  if (nameA && nameB && nameA !== nameB) return false;
+  if ((!nameA && nameB) || (nameA && !nameB)) return false;
+
+  const svcA = normServiceKey(a);
+  const svcB = normServiceKey(b);
+  const domsA = new Set(normDomList(a.domains).map(baseDomLite));
+  const domsB = new Set(normDomList(b.domains).map(baseDomLite));
+  let domainOverlap = false;
+  for (const d of domsA) if (d && domsB.has(d)) domainOverlap = true;
+
+  if (svcA && svcB && (svcA === svcB || svcA.startsWith(svcB) || svcB.startsWith(svcA))) return true;
+  if (domainOverlap && nameA === nameB) return true;
+  return false;
+}
+
+export function findExistingAccountMatch(vault, candidate) {
+  if (!vault?.accounts?.length || !candidate) return null;
+  for (const a of vault.accounts) {
+    if (sameSecret(a, candidate)) continue;
+    if (isSameAccountIdentity(a, candidate)) return a;
+  }
+  return null;
+}
+
+/**
+ * Updates ONLY the 2FA secret/parameters on an existing account card in-place,
+ * preserving ID, backup/recovery codes, domains, group, pinned state, note, and list order.
+ */
+export function replaceAccountSecretInPlace(vault, targetId, nextFields = {}) {
+  const a = vault?.accounts?.find((x) => x.id === targetId);
+  if (!a) return null;
+  const now = Date.now();
+  const history = Array.isArray(a.secretHistory) ? a.secretHistory.slice() : [];
+  if (a.secret && a.secret.replace(/[=\s]+/g, '').toUpperCase() !== String(nextFields.secret || '').replace(/[=\s]+/g, '').toUpperCase()) {
+    history.unshift({
+      secret: a.secret,
+      type: a.type || 'totp',
+      digits: a.digits || 6,
+      algorithm: a.algorithm || 'SHA1',
+      period: a.period || 30,
+      replacedAt: now,
+    });
+  }
+  const mergedDoms = Array.from(new Set([...normDomList(a.domains), ...normDomList(nextFields.domains)])).join(', ');
+  const incomingBackups = normalizeBackupCodes(nextFields.backupCodes);
+  const mergedBackups = incomingBackups.length
+    ? normalizeBackupCodes([...normalizeBackupCodes(a.backupCodes), ...incomingBackups])
+    : normalizeBackupCodes(a.backupCodes);
+
+  a.secret = String(nextFields.secret || a.secret || '').trim();
+  a.type = nextFields.type || a.type || 'totp';
+  a.digits = nextFields.digits || a.digits || 6;
+  a.algorithm = nextFields.algorithm || a.algorithm || 'SHA1';
+  a.period = nextFields.period || a.period || 30;
+  if (nextFields.pin !== undefined) a.pin = nextFields.pin;
+  a.counter = Number(nextFields.counter ?? 0);
+  if (!a.issuer && nextFields.issuer) a.issuer = nextFields.issuer;
+  if (!a.name && nextFields.name) a.name = nextFields.name;
+  if (!a.group && nextFields.group) a.group = nextFields.group;
+  if (mergedDoms) a.domains = mergedDoms;
+  if (mergedBackups.length) a.backupCodes = mergedBackups;
+  a.secretHistory = history.slice(0, 5);
+  a.rotatedAt = now;
+  a.updatedAt = now;
+  return a;
+}
+
+/**
+ * Finds both exact-secret duplicates and same-(service, account) rotated duplicates
+ * so user can cleanly collapse them into a single card keeping all recovery codes & newer secret.
+ */
+export function findDuplicateAccountPairs(vault) {
+  const accounts = vault?.accounts || [];
+  const pairs = [];
+  const consumed = new Set();
+
+  for (let i = 0; i < accounts.length; i++) {
+    const a = accounts[i];
+    if (consumed.has(a.id)) continue;
+    for (let j = i + 1; j < accounts.length; j++) {
+      const b = accounts[j];
+      if (consumed.has(b.id)) continue;
+      if (sameSecret(a, b) || isSameAccountIdentity(a, b)) {
+        // Keep the entry that already holds recovery codes / older original card as the persistent host card,
+        // or the newer updated entry's secret placed onto the primary metadata card!
+        const aScore = (a.backupCodes?.length || 0) * 100 + (a.pinned ? 20 : 0) + (a.note ? 5 : 0);
+        const bScore = (b.backupCodes?.length || 0) * 100 + (b.pinned ? 20 : 0) + (b.note ? 5 : 0);
+        const keep = bScore > aScore ? b : a;
+        const drop = keep === a ? b : a;
+        pairs.push({ keep, drop });
+        consumed.add(drop.id);
+      }
+    }
+  }
+  return pairs;
+}
+
+export function applyDuplicateAccountMerge(vault, pairs = findDuplicateAccountPairs(vault)) {
+  if (!vault || !pairs.length) return 0;
+  const nowDel = Date.now();
+  const dropIds = new Set(pairs.map((p) => p.drop.id));
+  vault.deleted = vault.deleted || {};
+
+  for (const { keep, drop } of pairs) {
+    const keepTs = Number(keep.updatedAt || keep.createdAt || 0);
+    const dropTs = Number(drop.updatedAt || drop.createdAt || 0);
+    // Preserve newer rotated secret while keeping all recovery codes, order & metadata on keep
+    if (dropTs > keepTs && drop.secret && !sameSecret(keep, drop)) {
+      replaceAccountSecretInPlace(vault, keep.id, drop);
+    } else {
+      const mergedDoms = Array.from(new Set([...normDomList(keep.domains), ...normDomList(drop.domains)])).join(', ');
+      if (mergedDoms) keep.domains = mergedDoms;
+      const mergedBackups = normalizeBackupCodes([...normalizeBackupCodes(keep.backupCodes), ...normalizeBackupCodes(drop.backupCodes)]);
+      if (mergedBackups.length) keep.backupCodes = mergedBackups;
+    }
+    if (!keep.note && drop.note) keep.note = drop.note;
+    if (!keep.group && drop.group) keep.group = drop.group;
+    if (drop.pinned) keep.pinned = true;
+    keep.updatedAt = nowDel;
+    vault.deleted[drop.id] = nowDel;
+  }
+  vault.accounts = vault.accounts.filter((a) => !dropIds.has(a.id));
+  return pairs.length;
 }
 
 export function addAccounts(vault, list) {

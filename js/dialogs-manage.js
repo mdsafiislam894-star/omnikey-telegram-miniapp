@@ -198,13 +198,18 @@ export function openAllRecoveryOverview(ctx) {
     .map((a) => {
       const list = normalizeBackupCodes(a.backupCodes);
       const rem = list.filter((c) => !c.used).length;
-      return { a, total: list.length, rem, used: list.length - rem };
+      return { a, list, total: list.length, rem, used: list.length - rem };
     })
     .sort((x, y) => (y.total > 0) - (x.total > 0) || x.rem - y.rem);
 
+  const hasAny = withRc.some((x) => x.total > 0);
   const m = openModal(`
     <h3>${ic('key')} সব রিকভারি কোড ভল্ট <span class="badge-count">${withRc.filter((x) => x.total > 0).length}</span></h3>
-    <p class="hint">কোন অ্যাকাউন্টে কয়টি রিকভারি কোড বাকি আছে এক নজরে দেখুন এবং ১ ক্লিকে নিন।</p>
+    <p class="hint">কোন অ্যাকাউন্টে কয়টি রিকভারি কোড বাকি আছে এক নজরে দেখুন এবং ১ ক্লিকে প্রিন্ট বা এনক্রিপ্টেড ব্যাকআপ নিন।</p>
+    ${hasAny ? `<div class="row" style="margin:6px 0 10px;gap:8px">
+      <button type="button" class="btn sm" id="rcPrintCard">🖨️ প্রিন্ট / PDF কার্ড</button>
+      <button type="button" class="btn primary sm" id="rcEncExport">🔐 এনক্রিপ্টেড ব্যাকআপ</button>
+    </div>` : ''}
     <div class="check-list">
       ${withRc.length ? withRc.map(({ a, total, rem }) => `
         <button type="button" class="check-item" data-openrc="${a.id}" style="width:100%;text-align:left;cursor:pointer">
@@ -215,6 +220,47 @@ export function openAllRecoveryOverview(ctx) {
           <span class="tag ${total === 0 ? '' : rem === 0 ? 'rc-bad' : rem <= 2 ? 'rc-warn' : 'rc-ok'}">${total ? `${rem}/${total} বাকি` : '+ যোগ করুন'}</span>
         </button>`).join('') : '<p class="hint" style="text-align:center;padding:16px 0">কোনো অ্যাকাউন্ট নেই।</p>'}
     </div>`);
+
+  if (hasAny) {
+    m.el.querySelector('#rcPrintCard').onclick = () => {
+      const blocks = withRc.filter((x) => x.total > 0).map(({ a, list, rem, total }) => `
+        <div class="card">
+          <div class="h"><b>${esc(a.issuer || a.name || 'Account')}</b><span>${rem}/${total} বাকি</span></div>
+          ${a.issuer && a.name ? `<div class="sub">${esc(a.name)}</div>` : ''}
+          <div class="codes">${list.map((c) => `<span class="${c.used ? 'used' : ''}">${esc(c.code)}</span>`).join('')}</div>
+        </div>`).join('');
+      const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><title>Spectra Recovery Card</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#0f172a;background:#fff}h1{font-size:20px;margin:0 0 6px}p{color:#475569;font-size:12px;margin:0 0 18px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}.card{border:1px solid #cbd5e1;border-radius:12px;padding:12px 14px;break-inside:avoid}.h{display:flex;justify-content:space-between;font-size:14px;margin-bottom:3px}.h span{font-size:11px;color:#059669;font-weight:700}.sub{font-size:11.5px;color:#64748b;margin-bottom:8px}.codes{display:grid;grid-template-columns:1fr 1fr;gap:5px;font-family:ui-monospace,monospace;font-size:12px}.codes span{background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:4px 7px;text-align:center}.codes span.used{text-decoration:line-through;opacity:.45}@media print{.no-print{display:none}}</style></head><body><button class="no-print" onclick="window.print()" style="margin-bottom:14px;padding:8px 14px;border-radius:8px;border:0;background:#10b981;color:#fff;font-weight:700;cursor:pointer">🖨️ Print / Save as PDF</button><h1>Spectra Recovery Codes Card</h1><p>Generated ${esc(new Date().toLocaleString('bn-BD'))} — গোপন স্থানে সংরক্ষণ করুন</p><div class="grid">${blocks}</div></body></html>`;
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      if (globalThis.chrome?.tabs?.create) chrome.tabs.create({ url });
+      else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    };
+
+    m.el.querySelector('#rcEncExport').onclick = async () => {
+      const pass = await inputDialog('এনক্রিপ্টেড রিকভারি ব্যাকআপ', 'ফাইল লক করার জন্য পাসওয়ার্ড দিন (কমপক্ষে ৪ অক্ষর):', { type: 'password', placeholder: 'ব্যাকআপ পাসওয়ার্ড' });
+      if (!pass || pass.length < 4) return toast('কমপক্ষে ৪ অক্ষরের পাসওয়ার্ড দিন');
+      try {
+        const enc = new TextEncoder();
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const km = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+        const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+        const plain = JSON.stringify({
+          app: 'Spectra',
+          type: 'recovery-codes-backup',
+          exportedAt: Date.now(),
+          accounts: withRc.filter((x) => x.total > 0).map(({ a, list }) => ({ issuer: a.issuer, name: a.name, codes: list })),
+        });
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plain)));
+        const toB64 = (b) => btoa(String.fromCharCode(...b));
+        const pkg = JSON.stringify({ format: 'spectra-recovery-v1', kdf: 'PBKDF2-SHA256', iterations: 210000, salt: toB64(salt), iv: toB64(iv), ciphertext: toB64(ct) }, null, 2);
+        download(`Spectra-Recovery-Backup-${new Date().toISOString().slice(0, 10)}.json`, pkg);
+        toast('এনক্রিপ্টেড রিকভারি ব্যাকআপ ডাউনলোড হয়েছে ✓');
+      } catch {
+        toast('ব্যাকআপ তৈরি ব্যর্থ হয়েছে');
+      }
+    };
+  }
 
   m.el.querySelectorAll('[data-openrc]').forEach((btn) => (btn.onclick = () => {
     const id = btn.dataset.openrc;

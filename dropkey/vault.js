@@ -230,16 +230,19 @@
       grid.innerHTML = `<div class="drop-card" style="padding:28px;text-align:center;color:var(--muted);grid-column:1/-1;">এখনো কোনো পাসকি সেভ নেই।</div>`;
       return;
     }
-    grid.innerHTML = list.map(pk => `
+    grid.innerHTML = list.map(pk => {
+      const algTag = pk.algorithm === -8 ? 'Ed25519' : pk.algorithm === -257 ? 'RS256' : 'ES256';
+      const orphanTag = pk.orphanedAt ? '<span class="pill danger" style="font-size:9.5px;padding:1px 6px;">অকার্যকর</span>' : '';
+      return `
       <div class="bw-card" data-pk-id="${escapeHtml(pk.id)}">
         ${siteIconHtml('https://' + pk.rpId, pk.rpId, pk.userName, pk.id)}
         <div class="item-info">
-          <div class="item-title"><span class="item-title-text">${escapeHtml(pk.rpId)}</span><span class="badge-passkey">ES256</span></div>
+          <div class="item-title"><span class="item-title-text">${escapeHtml(pk.rpId)}</span><span class="badge-passkey">${escapeHtml(algTag)}</span>${orphanTag}</div>
           <div class="item-sub">${escapeHtml(pk.userName || pk.userDisplayName || 'Account')} • ব্যবহার: ${pk.useCount ?? pk.signCount ?? 0}x</div>
         </div>
         <button class="btn-icon ghost pk-del" title="ডিলিট">🗑️</button>
-      </div>
-    `).join('');
+      </div>`;
+    }).join('');
     attachFallbacks(grid);
     grid.querySelectorAll('.pk-del').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -255,7 +258,9 @@
   }
 
   function renderHealth() {
-    const rep = H.analyzeVault(vault, leakMap);
+    let authAccs = [];
+    try { const raw = localStorage.getItem('authpro.vault.v1'); if (raw) authAccs = JSON.parse(raw)?.accounts || []; } catch {}
+    const rep = H.analyzeVault(vault, leakMap, authAccs);
     $('vh-score').textContent = String(rep.overallScore);
     $('vh-leaked').textContent = String(rep.leaked.length);
     $('vh-reused').textContent = String(rep.reused.length);

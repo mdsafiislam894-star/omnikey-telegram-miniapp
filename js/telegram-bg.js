@@ -173,7 +173,7 @@ window.__omnikeyOpenTelegramHub = async () => {
   m.el.querySelector('#tgBioTog').onchange = async (e) => {
     localStorage.setItem('om_tg_bio', e.target.checked ? '1' : '0');
     if (e.target.checked) {
-      const res = await tg()?.authenticateBiometric?.('OMNIKEY বায়োমেট্রিক চালু করুন');
+      const res = await tg()?.authenticateBiometric?.('Spectra বায়োমেট্রিক চালু করুন');
       if (!res?.ok) {
         e.target.checked = false;
         localStorage.setItem('om_tg_bio', '0');
@@ -210,9 +210,26 @@ window.__omnikeyTgBgDispatch = async (msg) => {
       const now = Date.now();
       const codes = [];
       for (const a of accounts) {
-        if (a.type === 'hotp') continue;
         try {
-          codes.push({ id: a.id, issuer: a.issuer || '', name: a.name || '', domains: a.domains || '', code: await generateCode(a, now), left: secondsLeft(a.period || 30, now) });
+          const isHotp = a.type === 'hotp';
+          const period = a.period || (a.type === 'motp' ? 10 : 30);
+          const code = await generateCode(a, now);
+          const left = isHotp ? 30 : secondsLeft(period, now);
+          const nextCode = isHotp ? '' : await generateCode(a, now + period * 1000);
+          const bufferedNext = !isHotp && left <= 4;
+          codes.push({
+            id: a.id,
+            type: a.type || 'totp',
+            counter: a.counter || 0,
+            issuer: a.issuer || '',
+            name: a.name || '',
+            domains: a.domains || '',
+            code,
+            nextCode,
+            smartCode: bufferedNext ? nextCode : code,
+            bufferedNext,
+            left,
+          });
         } catch {}
       }
       return { ok: true, locked: false, codes };

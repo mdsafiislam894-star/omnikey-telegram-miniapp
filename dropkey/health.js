@@ -184,9 +184,10 @@
     return out.sort((a, b) => a.daysLeft - b.daysLeft);
   }
 
-  function analyzeVault(vault, leakMap = {}) {
+  function analyzeVault(vault, leakMap = {}, authproAccounts = []) {
     const logins = (vault && vault.logins) || [];
     const passkeys = (vault && vault.passkeys) || [];
+    const authList = Array.isArray(authproAccounts) ? authproAccounts : [];
     const now = Date.now();
     const STALE_MS = 180 * 24 * 60 * 60 * 1000;
     const INACTIVE_MS = 365 * 24 * 60 * 60 * 1000;
@@ -252,18 +253,30 @@
       }
 
       const hasPasskey = passkeys.some(p =>
+        !p.orphanedAt &&
         root.DropKeyCrypto && root.DropKeyCrypto.domainsMatch(p.rpId, item.url || item.name) &&
         String(p.userName || '').trim().toLowerCase() === String(item.user || '').trim().toLowerCase()
       );
+      const itemHost = hostFn(item.url || item.name).toLowerCase();
+      const itemHostCore = itemHost.split('.')[0] || '';
+      const itemUser = String(item.user || '').trim().toLowerCase();
+      const hasAuthPro2fa = authList.some(a => {
+        const hay = `${a.issuer || ''} ${a.name || ''} ${a.domains || ''}`.toLowerCase();
+        const hostOk = Boolean((itemHost && hay.includes(itemHost)) || (itemHostCore.length >= 3 && hay.includes(itemHostCore)));
+        if (!hostOk) return false;
+        if (!itemUser) return true;
+        const local = itemUser.includes('@') ? itemUser.split('@')[0] : itemUser;
+        return hay.includes(itemUser) || (local.length >= 4 && hay.includes(local));
+      });
 
       // Offline 2FA / Passkey Directory checks
       if (dirInfo && dirInfo.passkey && !hasPasskey) {
         passkeyCandidates.push({ item, passkeyUrl: dirInfo.passkeyUrl || item.url, siteName: dirInfo.name });
       }
-      if (!item.totp && !hasPasskey && ((dirInfo && dirInfo.tfa) || HIGH_VALUE_RX.test((item.url || '') + ' ' + (item.name || '')))) {
+      if (!item.totp && !hasAuthPro2fa && !hasPasskey && ((dirInfo && dirInfo.tfa) || HIGH_VALUE_RX.test((item.url || '') + ' ' + (item.name || '')))) {
         unprotected.push({ ...item, tfaUrl: (dirInfo && dirInfo.tfaUrl) || '' });
         if (dirInfo && dirInfo.tfa) tfaAvailable.push({ item, tfaUrl: dirInfo.tfaUrl, siteName: dirInfo.name });
-        reasons.push({ type: 'no2fa', text: dirInfo && dirInfo.tfa ? `${dirInfo.name}-এ 2FA সাপোর্ট আছে — চালু করুন` : 'গুরুত্বপূর্ণ অ্যাকাউন্টে 2FA বা Passkey নেই' });
+        reasons.push({ type: 'no2fa', text: dirInfo && dirInfo.tfa ? `${dirInfo.name}-এ 2FA সাপোর্ট আছে — চালু করুন` : 'গুরুত্বপূর্ণ অ্যাকাউন্টে 2FA বা Passkey নেই', tfaUrl: (dirInfo && dirInfo.tfaUrl) || '' });
         severity = Math.max(severity, 1);
       }
 
@@ -285,7 +298,9 @@
 
       if (reasons.length > 0) {
         const changeUrl = (dirInfo && dirInfo.changePasswordUrl) || (item.url ? `https://${hostFn(item.url)}/.well-known/change-password` : '');
-        accountReports.push({ item, severity, priority, reasons, leakCount, sharedSites: otherSites, strength: st, changeUrl });
+        const tfaUrl = (dirInfo && dirInfo.tfaUrl) || '';
+        const passkeyUrl = (dirInfo && !hasPasskey && dirInfo.passkey && dirInfo.passkeyUrl) || '';
+        accountReports.push({ item, severity, priority, reasons, leakCount, sharedSites: otherSites, strength: st, changeUrl, tfaUrl, passkeyUrl });
       }
     }
 
@@ -303,11 +318,12 @@
       overallScore = Math.max(5, Math.min(100, Math.round(avgStrength * 0.65 + 35 - leakPenalty - reusePenalty - weakPenalty - httpPenalty + passkeyBonus)));
     }
 
+    const orphanedPasskeys = passkeys.filter(p => Boolean(p.orphanedAt));
     const expiringDocuments = getExpiringDocuments(vault, 90);
     return {
       overallScore, totalLogins: logins.length, totalPasskeys: passkeys.length,
       duplicateIds, leaked, weak, reused, personal, unprotected, insecureHttp, stale,
-      passkeyCandidates, tfaAvailable, inactiveAccounts, expiringDocuments, accountReports
+      passkeyCandidates, tfaAvailable, inactiveAccounts, orphanedPasskeys, expiringDocuments, accountReports
     };
   }
 

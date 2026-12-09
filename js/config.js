@@ -1,6 +1,6 @@
-// AuthPro Suite v4.2.0 — Unified Configuration (Authenticator Pro + Temp Mail + Safi Auto-Fill)
+// Spectra Suite v12.0.0 — Unified Configuration (2FA + Temp Mail + Safi Auto-Fill + Spectra Passkey Vault)
 
-export const APP_VERSION = '11.0.0';
+export const APP_VERSION = '12.0.0';
 
 // Google Cloud Console Web OAuth Client ID (Shared with mobile Authenticator Pro PWA)
 // Fixed Extension ID: oecknafmnboocabdbialolfaggbmmffa

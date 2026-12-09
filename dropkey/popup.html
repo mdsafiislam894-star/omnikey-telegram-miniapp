@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DropKey Pro</title>
+  <title>Spectra Vault</title>
   <script src="../js/telegram-web-shim.js?v=1107"></script>
   <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="../css/themes.css">
@@ -187,10 +187,10 @@
     <!-- FIRST-TIME GOOGLE SIGN-IN SCREEN -->
     <div id="login-view" class="login-screen" hidden>
       <div class="drop-card login-card">
-        <div class="drop-emblem">
-          <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>
+        <div class="drop-emblem" style="padding:0;overflow:hidden">
+          <img src="icons/icon128.png" alt="Spectra" style="width:100%;height:100%;object-fit:cover">
         </div>
-        <h1>DropKey Pro</h1>
+        <h1>Spectra Vault</h1>
         <p>একবার Google দিয়ে লগইন করলেই সব সময় আনলক থাকবে — স্মার্ট অটো-লগইন, ফোনের মতো পাসকি ও অ্যাডভান্সড হেলথ।</p>
 
         <button id="btn-google-login" class="google-btn">
@@ -213,7 +213,7 @@
     <!-- MASTER PASSWORD UNLOCK SCREEN (when Master Password Lock is enabled) -->
     <div id="mp-unlock-view" class="login-screen" hidden>
       <div class="drop-card login-card">
-        <div class="drop-emblem"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+        <div class="drop-emblem" style="padding:0;overflow:hidden"><img src="icons/icon128.png" alt="Spectra" style="width:100%;height:100%;object-fit:cover"></div>
         <h1>ভল্ট লক করা আছে</h1>
         <p>আপনার মাস্টার পাসওয়ার্ড দিয়ে ভল্ট আনলক করুন।</p>
         <input id="mp-unlock-input" class="input" type="password" placeholder="মাস্টার পাসওয়ার্ড লিখুন" autocomplete="off" style="margin-bottom:10px;">
@@ -227,7 +227,7 @@
       <!-- TOP HEADER -->
       <header class="top-header">
         <div class="header-left">
-          <div class="drop-emblem sm"><svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5c0 2.05 1.24 3.81 3 4.58V18l2 2 2-2v-6.42A5 5 0 0 0 12 2zm0 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg></div>
+          <div class="drop-emblem sm" style="padding:0;overflow:hidden"><img src="icons/icon48.png" alt="Spectra" style="width:100%;height:100%;object-fit:cover"></div>
           <div id="header-title" class="header-title">Vault</div>
         </div>
         <div class="header-right">
@@ -282,13 +282,19 @@
         <section id="tab-passkey" class="tab-sec" hidden>
           <div class="drop-card" style="padding:12px 14px;margin-bottom:10px;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
-              <strong style="font-size:13.5px;color:var(--accent);">🗝️ System Passkey Engine Active</strong>
-              <span class="badge-passkey">FIDO2 / ES256</span>
+              <strong style="font-size:13.5px;color:var(--accent);">🗝️ Spectra Passkey Engine Active</strong>
+              <span class="badge-passkey">ES256 / Ed25519 / RS256</span>
             </div>
             <div style="font-size:11.5px;color:var(--muted);line-height:1.45;">
-              যেকোনো সাইটে Passkey তৈরি বা লগইন করার সময় Windows/ফোনের মতোই DropKey Pro সাজেস্ট করবে।
+              যেকোনো সাইটে Passkey তৈরি বা লগইন করার সময় Windows/ফোনের মতোই Spectra নিজে থেকেই সাজেস্ট করবে।
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+              <button id="btn-export-passkeys" class="btn btn-sm btn-glass">🔐 এনক্রিপ্টেড Passkey ব্যাকআপ</button>
+              <button id="btn-clean-orphan-pk" class="btn btn-sm btn-glass" hidden>🧹 অকার্যকর ক্লিন</button>
             </div>
           </div>
+          <div id="pk-bypass-bar" class="drop-card" style="padding:10px 12px;margin-bottom:9px;" hidden></div>
+          <div id="pk-candidates-bar" class="drop-card" style="padding:10px 12px;margin-bottom:9px;" hidden></div>
           <div class="search-row" style="margin-bottom:9px;">
             <div class="search-box">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -456,6 +462,18 @@
             <input id="set-pk-pin" class="input" type="password" maxlength="8" style="width:60px;padding:4px 6px;text-align:center;font-weight:700;font-size:12px;" value="3596">
             <label class="dk-switch"><input type="checkbox" id="set-pk-pin-req" checked><span class="dk-slider"></span></label>
           </div>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:700;">⚡ পাসকি ট্রাস্ট সেশন</div>
+            <div style="font-size:10.5px;color:var(--muted);">১ বার PIN দিলে কিছুক্ষণ পিন ছাড়াই ১-ট্যাপ সাইন-ইন</div>
+          </div>
+          <select id="set-pk-trust-min" class="type-select" style="padding:5px 24px 5px 10px;font-size:11.5px;">
+            <option value="0">প্রতিবার PIN</option>
+            <option value="5">৫ মিনিট</option>
+            <option value="10">১০ মিনিট</option>
+            <option value="15">১৫ মিনিট</option>
+          </select>
         </div>
         <div class="toggle-row">
           <div><div style="font-weight:700;">💾 অটো-সেভ পপআপ</div></div>

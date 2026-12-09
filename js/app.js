@@ -595,10 +595,16 @@ function render(resetLimit = true) {
       const raw = codeEl?.dataset?.raw;
       if (e.target.closest('[data-fill]')) {
         if (!raw) return;
-        await copyText(raw, true);
+        const acc = vault.accounts.find((x) => x.id === id);
+        const period = acc?.period || (acc?.type === 'motp' ? 10 : 30);
+        const left = acc && acc.type !== 'hotp' ? secondsLeft(period, Date.now()) : 30;
+        const nextRaw = card.querySelector(`[data-nextcode="${id}"]`)?.dataset?.raw || '';
+        const useRaw = (left <= 4 && nextRaw) ? nextRaw : raw;
+        const usedNext = left <= 4 && Boolean(nextRaw);
+        await copyText(useRaw, true);
         try {
-          const ok = await autofillOtpInActiveTab(raw);
-          toast(ok ? 'কোড ট্যাবে অটো-ফিল হয়েছে ⚡' : 'অটো-ফিল ফিল্ড মেলেনি — কোড কপি হয়েছে ✓');
+          const ok = await autofillOtpInActiveTab(useRaw);
+          toast(ok ? (usedNext ? `⏱️ পরের কোড (${useRaw}) ট্যাবে অটো-ফিল হয়েছে ⚡` : 'কোড ট্যাবে অটো-ফিল হয়েছে ⚡') : 'অটো-ফিল ফিল্ড মেলেনি — কোড কপি হয়েছে ✓');
         } catch { toast('কোড কপি হয়েছে ✓'); }
         return;
       }
@@ -677,13 +683,37 @@ async function tick(force = false) {
 }
 
 // ---------- lock ----------
+async function tryBiometricUnlock() {
+  if (!window.__omnikeyTg?.authenticateBiometric) return false;
+  try {
+    const res = await window.__omnikeyTg.authenticateBiometric('Spectra ভল্ট আনলক করুন');
+    if (res?.ok) {
+      $('#lock').classList.add('hidden');
+      syncAuthLockStorage({ unlocked: true });
+      window.__omnikeyTg?.haptic?.('success');
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 function showLock(resetSession = false) {
   if (resetSession) syncAuthLockStorage({ unlocked: false });
   if (!settings.pinHash) return;
   $('#lock').classList.remove('hidden');
   $('#lockMsg').textContent = 'PIN দিন';
   $('#lockPin').value = '';
-  $('#lockPin').focus();
+  const bioBtn = $('#lockBioBtn');
+  const hasBio = Boolean(window.__omnikeyTg?.webApp?.BiometricManager);
+  if (bioBtn) {
+    bioBtn.classList.toggle('hidden', !hasBio);
+    bioBtn.onclick = () => tryBiometricUnlock();
+  }
+  if (hasBio && localStorage.getItem('om_tg_bio') === '1') {
+    tryBiometricUnlock().then((ok) => { if (!ok) $('#lockPin').focus(); });
+  } else {
+    $('#lockPin').focus();
+  }
 }
 async function tryUnlock() {
   const h = await hashPin($('#lockPin').value);

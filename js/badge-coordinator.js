@@ -1,10 +1,10 @@
-// Unified Action Badge & Tooltip Coordinator for VOLTKEY PRO
-// Coordinates global alerts (Temp Mail unread + Safi deadlines) and per-tab overrides (DropKey phishing / site matches).
+// Unified Action Badge & Tooltip Coordinator for Spectra
+// Coordinates global alerts (Temp Mail unread + Safi deadlines) and per-tab overrides (Spectra phishing / site matches).
 
 export function computeGlobalBadge({ mailUnread = 0, safiUrgent = 0, safiOverdue = false } = {}) {
   const m = Math.max(0, Number(mailUnread) || 0);
   const s = Math.max(0, Number(safiUrgent) || 0);
-  const parts = ['OMNIKEY PRO'];
+  const parts = ['Spectra'];
   if (m > 0) parts.push(`${m}টি নতুন মেইল`);
   if (s > 0) parts.push(`${s}টি ডেডলাইন${safiOverdue ? ' (জরুরি!)' : ''}`);
 
@@ -72,7 +72,7 @@ export async function applyTabBadge(tabId, { phishing = false, matchCount = 0 } 
       await chrome.action.setBadgeText({ tabId, text: '!' });
       await chrome.action.setBadgeBackgroundColor({ tabId, color: '#dc2626' });
       if (chrome.action.setTitle) {
-        await chrome.action.setTitle({ tabId, title: '⚠️ DropKey ফিশিং সতর্কতা — অটোফিল ব্লক করা হয়েছে!' });
+        await chrome.action.setTitle({ tabId, title: '⚠️ Spectra ফিশিং সতর্কতা — অটোফিল ব্লক করা হয়েছে!' });
       }
       return;
     }

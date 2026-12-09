@@ -3,36 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>OMNIKEY MAX — Telegram Web App</title>
+  <title>Spectra — Telegram Web App</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="js/telegram-web-shim.js?v=1107"></script>
-  <script src="js/boot.js?v=1107"></script>
-  <script src="js/imgtool-core.js?v=1107"></script>
-  <link rel="stylesheet" href="css/style.css?v=1107">
-  <link rel="stylesheet" href="css/premium.css?v=1107">
-  <link rel="stylesheet" href="css/themes.css?v=1107">
-  <link rel="stylesheet" href="css/luxe.css?v=1107">
-  <link rel="stylesheet" href="css/telegram-mobile.css?v=1107">
+  <script src="js/telegram-web-shim.js?v=1200"></script>
+  <script src="js/boot.js?v=1200"></script>
+  <script src="js/imgtool-core.js?v=1200"></script>
+  <link rel="stylesheet" href="css/style.css?v=1200">
+  <link rel="stylesheet" href="css/premium.css?v=1200">
+  <link rel="stylesheet" href="css/themes.css?v=1200">
+  <link rel="stylesheet" href="css/luxe.css?v=1200">
+  <link rel="stylesheet" href="css/telegram-mobile.css?v=1200">
 </head>
 <body>
   <!-- App PIN Lock -->
   <div id="lock" class="lock hidden">
     <div class="lock-box">
-      <img class="lock-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="76" height="76">
-      <h2>OMNIKEY</h2>
+      <img class="lock-logo" src="icons/icon-128.png" alt="Spectra" width="76" height="76">
+      <h2>Spectra</h2>
       <p id="lockMsg">PIN দিন</p>
       <input id="lockPin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="••••">
       <button id="lockBtn" class="btn primary block">আনলক</button>
+      <button id="lockBioBtn" type="button" class="btn block hidden" style="margin-top:8px">👆 ফিঙ্গারপ্রিন্ট / Face ID দিয়ে আনলক</button>
     </div>
   </div>
 
   <!-- Premium Top Header -->
   <header class="topbar">
     <div class="brand">
-      <img class="brand-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="38" height="38" style="object-fit:cover">
+      <img class="brand-logo" src="icons/icon-128.png" alt="Spectra" width="38" height="38" style="object-fit:cover">
       <div class="brand-text">
-        <span class="brand-name">OMNIKEY</span>
+        <span class="brand-name">Spectra</span>
         <span class="brand-tag">MAX · CLOUD</span>
       </div>
     </div>
@@ -85,7 +86,7 @@
     <main id="list" class="list"></main>
 
     <div id="empty" class="empty hidden">
-      <img class="empty-logo" src="icons/icon-128.png" alt="OMNIKEY PRO" width="80" height="80">
+      <img class="empty-logo" src="icons/icon-128.png" alt="Spectra" width="80" height="80">
       <h3>কোনো অ্যাকাউন্ট নেই</h3>
       <p>নিচের <b>+</b> চেপে বর্তমান ট্যাবের QR স্ক্যান করুন অথবা Google Authenticator থেকে ইমপোর্ট করুন।</p>
     </div>
@@ -101,8 +102,8 @@
   <!-- VIEW 3: Safi Auto-Fill Assistant -->
   <section id="autofillView" class="view hidden"></section>
 
-  <!-- VIEW 4: DropKey Pro (Password & Passkey Vault) -->
-  <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html" title="OMNIKEY Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
+  <!-- VIEW 4: Spectra Vault (Password & Passkey Vault) -->
+  <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html" title="Spectra Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
 
   <!-- Water-Drop Dock Navigation -->
   <nav class="dock" id="dock" aria-label="প্রধান নেভিগেশন">
@@ -141,7 +142,7 @@
   <div id="modalRoot"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="js/telegram-bg.js"></script>
-  <script type="module" src="js/app.js?v=1107"></script>
+  <script type="module" src="js/telegram-bg.js?v=1200"></script>
+  <script type="module" src="js/app.js?v=1200"></script>
 </body>
 </html>

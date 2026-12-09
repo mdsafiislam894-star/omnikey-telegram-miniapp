@@ -1,9 +1,9 @@
 /**
- * DropKey Pro v9.0.0 — RFC 8949 CBOR & WebAuthn / FIDO2 Virtual Authenticator
- * - Dual Algorithm: ECDSA P-256 (ES256, -7) & RSA-2048 (RS256, -257)
+ * Spectra Vault v12.0.0 — RFC 8949 CBOR & WebAuthn / FIDO2 Virtual Authenticator
+ * - Triple Algorithm: ECDSA P-256 (ES256, -7), Ed25519 (EdDSA, -8), & RSA-2048 (RS256, -257)
  * - Strict validRpIdForUrl: HTTPS-only (except localhost) + Bundled Public Suffix List rejection
  * - Spec-compliant synced passkeys (BE=1, BS=1): emits signCount = 0 in authData while tracking useCount locally
- * - Honest UV flag: UV=1 ONLY when server-side PIN verification succeeded
+ * - Honest UV flag: UV=1 ONLY when server-side PIN verification or active trust verification succeeded
  */
 (function (root) {
   'use strict';
@@ -89,15 +89,40 @@
     }
   }
 
+  let ed25519SupportedPromise = null;
+  function supportsEd25519() {
+    if (!ed25519SupportedPromise) {
+      ed25519SupportedPromise = (async () => {
+        try {
+          const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+          return Boolean(kp && kp.privateKey && kp.publicKey);
+        } catch (_) {
+          return false;
+        }
+      })();
+    }
+    return ed25519SupportedPromise;
+  }
+
   async function createPasskeyCredential({
     rpId, rpName, user, challenge, origin, crossOrigin = false, topOrigin = null,
     preferredAlg = -7, userVerified = true
   }) {
     const C = root.DropKeyCrypto;
-    const useRsa = Number(preferredAlg) === -257;
+    const reqAlg = Number(preferredAlg);
+    const useEd = reqAlg === -8 && (await supportsEd25519());
+    const useRsa = !useEd && reqAlg === -257;
     let keyPair, cosePublicKey, spkiPub, pkcs8Priv, alg, keyType;
 
-    if (useRsa) {
+    if (useEd) {
+      alg = -8;
+      keyType = 'Ed25519';
+      keyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+      spkiPub = new Uint8Array(await crypto.subtle.exportKey('spki', keyPair.publicKey));
+      pkcs8Priv = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey));
+      const rawPub = spkiPub.subarray(spkiPub.length - 32);
+      cosePublicKey = new Uint8Array(cborEncode(cborMap([[1, 1], [3, -8], [-1, 6], [-2, rawPub]])));
+    } else if (useRsa) {
       alg = -257;
       keyType = 'RSA-2048-RS256';
       keyPair = await crypto.subtle.generateKey(
@@ -126,7 +151,8 @@
     const flags = new Uint8Array([flagByte]);
     const signCount = uint32BE(0);
     const credIdLen = new Uint8Array([(credIdBytes.length >> 8) & 0xff, credIdBytes.length & 0xff]);
-    const rpIdHash = await sha256(rpId);
+    const normRpId = String(rpId || '').toLowerCase().replace(/\.$/, '');
+    const rpIdHash = await sha256(normRpId);
     const authData = concatBytes(rpIdHash, flags, signCount, DROPKEY_AAGUID, credIdLen, credIdBytes, cosePublicKey);
 
     const attestationObject = new Uint8Array(cborEncode(cborMap([['fmt', 'none'], ['attStmt', cborMap([])], ['authData', authData]])));
@@ -136,7 +162,7 @@
     const clientDataJSON = utf8(JSON.stringify(clientDataObj));
 
     const record = {
-      id: credIdB64u, rpId, rpName: rpName || rpId,
+      id: credIdB64u, rpId: normRpId, rpName: rpName || normRpId,
       userName: user.name || '', userDisplayName: user.displayName || user.name || '', userHandle: user.id || '',
       algorithm: alg, keyType,
       privateKeyPkcs8: C.toB64(pkcs8Priv), publicKeySpki: C.toB64(spkiPub), cosePublicKey: C.toB64(cosePublicKey),
@@ -159,7 +185,7 @@
   }
 
   async function signPasskeyAssertion({
-    passkey, challenge, origin, crossOrigin = false, topOrigin = null, userVerified = true
+    passkey, challenge, origin, crossOrigin = false, topOrigin = null, userVerified = true, assertRpId = ''
   }) {
     const C = root.DropKeyCrypto;
     // WebAuthn Level 3 / Passkey spec: synced passkeys (BE=1, BS=1) MUST emit signCount = 0
@@ -167,7 +193,8 @@
     const nextUseCount = (Number(passkey.useCount || passkey.signCount) || 0) + 1;
     const flagByte = 0x01 | (userVerified ? 0x04 : 0) | 0x08 | 0x10;
     const flags = new Uint8Array([flagByte]);
-    const rpIdHash = await sha256(passkey.rpId);
+    const rpHashTarget = String(assertRpId || passkey.rpId || '').toLowerCase().replace(/\.$/, '');
+    const rpIdHash = await sha256(rpHashTarget);
     const authData = concatBytes(rpIdHash, flags, uint32BE(0));
 
     const clientDataObj = { type: 'webauthn.get', challenge, origin, crossOrigin: Boolean(crossOrigin) };
@@ -178,7 +205,10 @@
     const signedPayload = concatBytes(authData, clientDataHash);
 
     let finalSig;
-    if (Number(passkey.algorithm) === -257) {
+    if (Number(passkey.algorithm) === -8) {
+      const privateKey = await crypto.subtle.importKey('pkcs8', C.fromB64(passkey.privateKeyPkcs8), { name: 'Ed25519' }, false, ['sign']);
+      finalSig = new Uint8Array(await crypto.subtle.sign('Ed25519', privateKey, signedPayload));
+    } else if (Number(passkey.algorithm) === -257) {
       const privateKey = await crypto.subtle.importKey('pkcs8', C.fromB64(passkey.privateKeyPkcs8), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
       finalSig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, signedPayload));
     } else {
@@ -202,6 +232,6 @@
 
   root.DropKeyPasskey = {
     DROPKEY_AAGUID, cborEncode, cborMap, p1363ToDer,
-    validRpIdForUrl, createPasskeyCredential, signPasskeyAssertion
+    supportsEd25519, validRpIdForUrl, createPasskeyCredential, signPasskeyAssertion
   };
 })(typeof self !== 'undefined' ? self : globalThis);

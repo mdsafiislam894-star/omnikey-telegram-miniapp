@@ -300,6 +300,7 @@
     $('set-passkey').checked = Boolean(settings.passkeyIntercept);
     $('set-pk-pin-req').checked = settings.passkeyPinRequired !== false;
     $('set-pk-pin').value = ''; $('set-pk-pin').placeholder = '••••';
+    if ($('set-pk-trust-min')) $('set-pk-trust-min').value = String(settings.passkeyTrustMinutes ?? 10);
     if ($('set-remote-fav')) $('set-remote-fav').checked = Boolean(settings.remoteFavicons);
     $('set-autosave').checked = Boolean(settings.autoSavePrompt);
     $('set-auto-sync').checked = settings.autoCloudSync !== false;
@@ -309,6 +310,8 @@
     }
     $('btn-group-toggle').classList.toggle('active', Boolean(settings.groupedView));
 
+    fetchAuthPro2faCodes(false);
+    if (!authPro2faTimer) authPro2faTimer = setInterval(() => fetchAuthPro2faCodes(true), 2500);
     renderVaultTab();
   }
 
@@ -745,22 +748,71 @@
   // ===== TAB 2: PASSKEY =====
   function renderPasskeyTab() {
     const q = ($('pk-search').value || '').trim().toLowerCase();
-    let list = (vault.passkeys || []).slice().sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+    const allPks = (vault.passkeys || []).slice().sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+    const orphans = allPks.filter(p => Boolean(p.orphanedAt));
+    if ($('btn-clean-orphan-pk')) $('btn-clean-orphan-pk').hidden = orphans.length === 0;
+
+    const bypassBar = $('pk-bypass-bar');
+    const bypassHosts = Array.isArray(settings?.passkeyNativeBypassHosts) ? settings.passkeyNativeBypassHosts : [];
+    if (bypassBar) {
+      bypassBar.hidden = bypassHosts.length === 0;
+      if (bypassHosts.length) {
+        bypassBar.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px;">🖥️ OS / Hardware Passkey বাইপাস চালু সাইট:</div><div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+          bypassHosts.map(h => `<button type="button" class="view-chip" data-unbypass="${escapeHtml(h)}" title="পুনরায় Spectra Passkey চালু করুন">${escapeHtml(h)} ✕</button>`).join('') +
+          `</div>`;
+        bypassBar.querySelectorAll('[data-unbypass]').forEach(b => {
+          b.addEventListener('click', async () => {
+            const host = b.getAttribute('data-unbypass');
+            const next = (settings.passkeyNativeBypassHosts || []).filter(x => x !== host);
+            settings = await C.saveSettings({ passkeyNativeBypassHosts: next });
+            renderPasskeyTab();
+            showToast(`${host}-এ Spectra Passkey আবার চালু হয়েছে ✓`);
+          });
+        });
+      }
+    }
+
+    const candBar = $('pk-candidates-bar');
+    if (candBar) {
+      const rep = H.analyzeVault(vault, leakMap, authPro2faCache);
+      const uniqueCands = [];
+      const seenSite = new Set();
+      for (const c of (rep.passkeyCandidates || [])) {
+        const k = c.siteName || C.extractHost(c.item?.url || '');
+        if (!seenSite.has(k)) { seenSite.add(k); uniqueCands.push(c); }
+      }
+      candBar.hidden = uniqueCands.length === 0;
+      if (uniqueCands.length) {
+        candBar.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px;">⚡ Passkey চালু করা যাবে (${uniqueCands.length}টি সাইট):</div><div style="display:flex;gap:5px;flex-wrap:wrap;">` +
+          uniqueCands.slice(0, 6).map(c => `<button type="button" class="view-chip" data-pkurl="${escapeHtml(c.passkeyUrl || '')}">${escapeHtml(c.siteName)} +</button>`).join('') +
+          `</div>`;
+        candBar.querySelectorAll('[data-pkurl]').forEach(b => {
+          b.addEventListener('click', () => {
+            const u = b.getAttribute('data-pkurl');
+            if (u) chrome.tabs.create({ url: u });
+          });
+        });
+      }
+    }
+
+    let list = allPks;
     if (q) {
       list = list.filter(p => (p.rpId || '').toLowerCase().includes(q) || (p.userName || '').toLowerCase().includes(q));
     }
     const el = $('passkey-list');
     if (!list.length) {
-      el.innerHTML = `<div class="empty-box"><div style="font-size:28px;margin-bottom:6px;">🗝️</div><div>এখনো কোনো পাসকি সেভ নেই।</div><div style="font-size:11.5px;margin-top:4px;">যেকোনো সাইটে Passkey তৈরি করলে DropKey Pro সাজেস্ট করবে।</div></div>`;
+      el.innerHTML = `<div class="empty-box"><div style="font-size:28px;margin-bottom:6px;">🗝️</div><div>এখনো কোনো পাসকি সেভ নেই।</div><div style="font-size:11.5px;margin-top:4px;">যেকোনো সাইটে Passkey তৈরি করলে Spectra নিজে থেকেই সাজেস্ট করবে।</div></div>`;
       return;
     }
     el.innerHTML = list.map(pk => {
       const dateStr = pk.lastUsedAt ? new Date(pk.lastUsedAt).toLocaleDateString('bn-BD') : 'নতুন';
+      const algTag = pk.algorithm === -8 ? 'Ed25519' : pk.algorithm === -257 ? 'RS256' : 'ES256';
+      const orphanTag = pk.orphanedAt ? `<span class="pill danger" style="font-size:9.5px;padding:1px 6px;">অকার্যকর</span>` : '';
       return `
         <div class="bw-card" data-kind="passkey" data-id="${escapeHtml(pk.id)}">
           ${siteIconHtml('https://' + pk.rpId, pk.rpId, pk.userName, pk.id)}
           <div class="item-info">
-            <div class="item-title"><span class="item-title-text">${escapeHtml(pk.rpId)}</span><span class="badge-passkey">Passkey</span></div>
+            <div class="item-title"><span class="item-title-text">${escapeHtml(pk.rpId)}</span><span class="badge-passkey">${escapeHtml(algTag)}</span>${orphanTag}</div>
             <div class="item-sub">${escapeHtml(pk.userName || pk.userDisplayName || 'Account')} • ${pk.useCount ?? pk.signCount ?? 0}x (${dateStr})</div>
           </div>
           <button class="btn-icon ghost act-more">⋮</button>
@@ -773,7 +825,7 @@
 
   // ===== TAB 3: ULTRA-POWERFUL HEALTH =====
   function renderHealthTab() {
-    const rep = H.analyzeVault(vault, leakMap);
+    const rep = H.analyzeVault(vault, leakMap, authPro2faCache);
     const ring = $('health-score-ring');
     ring.textContent = String(rep.overallScore);
     if (rep.overallScore >= 80) {
@@ -816,6 +868,8 @@
       const it = r.item;
       const sevPill = r.severity === 3 ? '<span class="pill danger">CRITICAL</span>' : r.severity === 2 ? '<span class="pill amber">HIGH RISK</span>' : '<span class="pill cyan">ADVICE</span>';
       const lines = r.reasons.map(rs => `<div class="risk-line ${rs.type === 'leaked' ? 'crit' : ''}">• ${escapeHtml(rs.text)}</div>`).join('');
+      const quick2fa = r.tfaUrl ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(r.tfaUrl)}">🔐 2FA</button>` : '';
+      const quickPk = r.passkeyUrl ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(r.passkeyUrl)}">⚡ Passkey</button>` : '';
       return `
         <div class="risk-card" data-fix-id="${escapeHtml(it.id)}">
           <div style="display:flex;align-items:center;gap:10px;">
@@ -824,13 +878,22 @@
               <div class="item-title"><span class="item-title-text">${escapeHtml(it.name)}</span>${sevPill}</div>
               <div class="item-sub">${escapeHtml(it.user || '—')}</div>
             </div>
-            <button class="btn btn-sm btn-aqua fix-btn">ঠিক করুন</button>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+              ${quick2fa}${quickPk}
+              <button class="btn btn-sm btn-aqua fix-btn">ঠিক করুন</button>
+            </div>
           </div>
           <div class="risk-reasons">${lines}</div>
         </div>
       `;
     }).join('');
     attachFaviconFallbacks(issuesEl);
+    issuesEl.querySelectorAll('.open-url-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const u = btn.getAttribute('data-url');
+        if (u) chrome.tabs.create({ url: u });
+      });
+    });
     issuesEl.querySelectorAll('[data-fix-id]').forEach(card => {
       card.querySelector('.fix-btn').addEventListener('click', () => {
         const id = card.getAttribute('data-fix-id');
@@ -1166,6 +1229,34 @@
     settings = await C.setPasskeyPin(val);
     showToast('পাসকি PIN নিরাপদে আপডেট হয়েছে!');
   });
+  if ($('set-pk-trust-min')) {
+    $('set-pk-trust-min').addEventListener('change', async (e) => {
+      const m = Number(e.target.value) || 0;
+      settings = await C.saveSettings({ passkeyTrustMinutes: m });
+      showToast(m > 0 ? `পাসকি ট্রাস্ট সেশন ${m} মিনিট সেট হয়েছে ✓` : 'প্রতিবার পাসকি PIN চাওয়া হবে');
+    });
+  }
+  if ($('btn-export-passkeys')) {
+    $('btn-export-passkeys').addEventListener('click', async () => {
+      const pks = vault.passkeys || [];
+      if (!pks.length) return showToast('কোনো পাসকি সেভ নেই', true);
+      const pw = await openMaskedPrompt({ title: 'এনক্রিপ্টেড Passkey ব্যাকআপ', sub: 'ব্যাকআপ ফাইল লক করতে পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর):', placeholder: 'ব্যাকআপ পাসওয়ার্ড' });
+      if (!pw || pw.length < 6) return showToast('কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন', true);
+      const encText = await C.exportEncryptedBackup({ logins: [], passkeys: pks, custom: {}, cards: [], identities: [], notes: [] }, pw);
+      downloadFile(`Spectra-Passkeys-Backup-${new Date().toISOString().slice(0, 10)}.json`, encText, 'application/json');
+      showToast(`${pks.length}টি পাসকি এনক্রিপ্টেড ব্যাকআপ ডাউনলোড হয়েছে ✓`);
+    });
+  }
+  if ($('btn-clean-orphan-pk')) {
+    $('btn-clean-orphan-pk').addEventListener('click', async () => {
+      const orphans = (vault.passkeys || []).filter(p => Boolean(p.orphanedAt));
+      if (!orphans.length) return;
+      if (!confirm(`${orphans.length}টি অকার্যকর (সাইট থেকে মুছে ফেলা) পাসকি রিসাইকেল বিনে পাঠাবেন?`)) return;
+      await persistVault((cur) => { for (const p of orphans) C.moveToTrash(cur, 'passkey', p.id); });
+      renderVaultTab(); renderPasskeyTab();
+      showToast(`${orphans.length}টি অকার্যকর পাসকি পরিষ্কার করা হয়েছে 🗑️`);
+    });
+  }
   if ($('set-remote-fav')) {
     $('set-remote-fav').addEventListener('change', async (e) => {
       settings = await C.saveSettings({ remoteFavicons: e.target.checked });

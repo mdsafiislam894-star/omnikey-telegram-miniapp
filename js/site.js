@@ -1,15 +1,85 @@
-// Site-aware sorting + issuer brand tiles (all local — no network request is made to fetch icons).
+// Site-aware sorting, strict zero-bleed brand matching & issuer tiles (all local — zero network requests).
 
-const GENERIC = new Set(['www', 'accounts', 'account', 'login', 'signin', 'auth', 'id', 'my', 'app', 'web', 'm', 'secure', 'sso', 'portal', 'console', 'dashboard', 'mail', 'drive', 'docs', 'co', 'com', 'org', 'net', 'gov', 'edu', 'bd', 'io', 'in', 'uk', 'app']);
-// host keyword -> issuer words that mean the same service
-const ALIASES = {
-  google: ['google', 'gmail', 'youtube', 'gsuite'], gmail: ['google', 'gmail'], youtube: ['google', 'youtube'],
-  microsoft: ['microsoft', 'outlook', 'azure', 'office', 'live'], live: ['microsoft', 'outlook'], office: ['microsoft'],
-  microsoftonline: ['microsoft', 'azure', 'office'], outlook: ['microsoft', 'outlook'],
-  amazon: ['amazon', 'aws'], amazonaws: ['aws', 'amazon'], aws: ['aws', 'amazon'],
-  facebook: ['facebook', 'meta'], instagram: ['instagram', 'meta'], fb: ['facebook'],
-  github: ['github'], binance: ['binance'], discord: ['discord'], telegram: ['telegram'], x: ['twitter', 'x'], twitter: ['twitter', 'x'],
+const GENERIC = new Set([
+  'www', 'accounts', 'account', 'login', 'signin', 'sign-in', 'auth', 'oauth', 'id', 'my', 'myaccount',
+  'app', 'web', 'm', 'mobile', 'secure', 'sso', 'portal', 'console', 'dashboard', 'dash', 'mail', 'drive',
+  'docs', 'cloud', 'dev', 'api', 'billing', 'manage', 'security', 'verify', 'cdn', 'help', 'support', 'status',
+  'co', 'com', 'org', 'net', 'gov', 'edu', 'bd', 'io', 'in', 'uk', 'de', 'jp', 'me', 'tv', 'to', 'cc', 'gg', 'ai', 'tech', 'xyz',
+]);
+const GENERIC_GROUPS = new Set(['', 'personal', 'default', 'all', 'work', 'other', 'general', 'favourites', 'favorites', 'starred', 'pinned', 'main', '2fa', 'totp', 'otp', 'accounts', 'misc', 'inbox']);
+
+// Canonical brand -> domain/issuer alias tokens
+export const DOMAIN_ALIASES = {
+  google: ['google', 'gmail', 'youtube', 'gsuite', 'accounts.google'],
+  github: ['github', 'gist.github'],
+  facebook: ['facebook', 'fb', 'meta'],
+  instagram: ['instagram', 'meta'],
+  binance: ['binance'],
+  aws: ['amazon', 'aws', 'signin.aws', 'amazonaws'],
+  microsoft: ['microsoft', 'live', 'outlook', 'office', 'azure', 'microsoftonline'],
+  discord: ['discord'],
+  cloudflare: ['cloudflare'],
+  x: ['twitter', 'x'],
+  openai: ['openai', 'chatgpt'],
+  anthropic: ['anthropic', 'claude'],
+  telegram: ['telegram'],
+  paypal: ['paypal'],
+  stripe: ['stripe'],
+  vercel: ['vercel'],
+  render: ['render'],
+  gitlab: ['gitlab'],
+  digitalocean: ['digitalocean'],
+  namecheap: ['namecheap'],
+  apple: ['apple', 'icloud'],
+  proton: ['proton', 'protonmail'],
+  yahoo: ['yahoo', 'ymail'],
+  bybit: ['bybit'],
+  okx: ['okx'],
+  coinbase: ['coinbase'],
+  kucoin: ['kucoin'],
+  kraken: ['kraken'],
+  reddit: ['reddit'],
+  linkedin: ['linkedin'],
+  notion: ['notion'],
+  figma: ['figma'],
+  slack: ['slack'],
+  zoom: ['zoom'],
+  steam: ['steam', 'steampowered'],
+  dropbox: ['dropbox'],
+  shopify: ['shopify'],
+  wordpress: ['wordpress'],
+  godaddy: ['godaddy'],
+  hostinger: ['hostinger'],
+  netlify: ['netlify'],
+  supabase: ['supabase'],
+  firebase: ['firebase'],
 };
+
+const ALIASES = {
+  ...DOMAIN_ALIASES,
+  gmail: ['google', 'gmail'],
+  youtube: ['google', 'youtube'],
+  live: ['microsoft', 'outlook', 'live'],
+  office: ['microsoft', 'office'],
+  microsoftonline: ['microsoft', 'azure', 'office'],
+  outlook: ['microsoft', 'outlook'],
+  amazon: ['amazon', 'aws'],
+  amazonaws: ['aws', 'amazon'],
+  fb: ['facebook'],
+  twitter: ['twitter', 'x'],
+  icloud: ['apple', 'icloud'],
+  protonmail: ['proton', 'protonmail'],
+};
+
+const EMAIL_PROVIDER_BRANDS = {
+  google: ['gmail.com', 'googlemail.com'],
+  microsoft: ['outlook.com', 'hotmail.com', 'live.com', 'msn.com'],
+  yahoo: ['yahoo.com', 'ymail.com', 'rocketmail.com'],
+  apple: ['icloud.com', 'me.com', 'mac.com'],
+  proton: ['proton.me', 'protonmail.com', 'pm.me'],
+};
+
+const FULL_EMAIL_RX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 export async function getActiveHost() {
   try {
@@ -21,33 +91,161 @@ export async function getActiveHost() {
 
 const compact = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]/g, '');
 
-export function hostTokens(host) {
-  return String(host || '').split('.').filter((p) => p && !GENERIC.has(p) && p.length >= 2);
+function getRootHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^www\./, '').trim();
+  const parts = h.split('.').filter(Boolean);
+  if (parts.length <= 2) return h;
+  const tld2 = parts.slice(-2).join('.');
+  if (/^(co|com|org|net|gov|edu|ac|gen|nom|ne|github)\.[a-z]{2,3}$/.test(tld2) && parts.length >= 3) {
+    return parts.slice(-3).join('.');
+  }
+  return tld2;
 }
 
-// 0 = no match, higher = better match
-export function siteScore(account, host) {
-  if (!host) return 0;
-  const cleanHost = String(host || '').toLowerCase().replace(/^www\./, '').trim();
-  let best = 0;
-  const customDoms = String(account?.domains || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
-  for (const d of customDoms) {
-    const dc = d.replace(/^www\./, '').trim();
-    if (!dc) continue;
-    if (cleanHost === dc || cleanHost.endsWith('.' + dc)) best = Math.max(best, 5);
+export function hostTokens(host) {
+  return String(host || '').toLowerCase().split('.').filter((p) => p && !GENERIC.has(p) && (p.length >= 2 || ALIASES[p]));
+}
+
+function textHasToken(text, word) {
+  if (!text || !word) return false;
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Strict full-word boundary for short tokens (<= 4 chars like 'x', 'aws', 'fb', 'okx', 'live', 'meta')
+  if (word.length <= 4) {
+    return new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`).test(text);
   }
-  const tokens = hostTokens(host);
-  if (!tokens.length) return best;
-  const issuer = compact(account.issuer), name = compact(account.name);
+  return new RegExp(`(^|[^a-z0-9])${esc}`).test(text);
+}
+
+/**
+ * Computes strict site-to-account affinity without cross-site email domain bleeding
+ * (e.g. Cloudflare using foo@gmail.com will NEVER match accounts.google.com).
+ */
+export function scoreAccountHost(account, host) {
+  if (!account || !host) return { score: 0, siteScore: 0, customMatched: false, emailProviderFallback: false };
+  const cleanHost = String(host || '').toLowerCase().replace(/^www\./, '').trim();
+  if (!cleanHost) return { score: 0, siteScore: 0, customMatched: false, emailProviderFallback: false };
+  const root = getRootHost(cleanHost);
+
+  const customDoms = String(account.domains || '').toLowerCase().split(/[\s,;]+/).map((d) => d.replace(/^www\./, '').trim()).filter(Boolean);
+  if (customDoms.length > 0) {
+    const matchedCustom = customDoms.some((dc) => cleanHost === dc || cleanHost.endsWith('.' + dc) || dc === root);
+    if (matchedCustom) {
+      return { score: 30, siteScore: 5, customMatched: true, emailProviderFallback: false };
+    }
+    // Account is explicitly pinned to specific domains that don't include this host
+    return { score: 0, siteScore: 0, customMatched: false, emailProviderFallback: false };
+  }
+
+  const rawIssuer = String(account.issuer || '').trim().toLowerCase();
+  const rawName = String(account.name || '').trim().toLowerCase();
+  const rawGroup = String(account.group || '').trim().toLowerCase();
+  const rawNote = String(account.note || '').trim().toLowerCase();
+
+  const isEmailOnlyIssuer = FULL_EMAIL_RX.test(rawIssuer);
+  const hasExplicitIssuer = Boolean(rawIssuer && !isEmailOnlyIssuer);
+
+  const cleanGroup = GENERIC_GROUPS.has(rawGroup) ? '' : rawGroup;
+  // Strip email addresses from note so a recovery/contact email doesn't hijack another brand
+  const cleanNote = rawNote.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g, ' ').trim();
+
+  let serviceText = '';
+  if (hasExplicitIssuer) {
+    // Explicit service issuer exists: NEVER search account.name (username/email) for host/brand words
+    serviceText = [rawIssuer, cleanGroup, cleanNote].filter(Boolean).join(' ');
+  } else {
+    // Empty or email-only issuer: allow non-domain part of name + note + group
+    const emailCandidate = isEmailOnlyIssuer ? rawIssuer : rawName;
+    const localName = emailCandidate.includes('@') ? emailCandidate.split('@')[0] : emailCandidate;
+    serviceText = [cleanGroup, cleanNote, localName].filter(Boolean).join(' ');
+  }
+
+  const hostTokenSet = new Set(cleanHost.split('.').filter(Boolean));
+  const tokens = hostTokens(cleanHost);
+  const matchedBrands = new Set();
+  for (const [brand, aliases] of Object.entries(DOMAIN_ALIASES)) {
+    const hostHit = aliases.some((al) => (al.includes('.') ? (cleanHost === al || cleanHost.endsWith('.' + al)) : hostTokenSet.has(al)));
+    if (hostHit) matchedBrands.add(brand);
+  }
   for (const tk of tokens) {
-    const words = [tk, ...(ALIASES[tk] || [])];
-    for (const w of words) {
-      if (w.length < 2) continue;
-      if (issuer && (issuer === w || issuer.startsWith(w) || (w.length >= 4 && issuer.includes(w)) || (issuer.length >= 4 && w.includes(issuer)))) best = Math.max(best, issuer === w ? 3 : 2);
-      else if (name && w.length >= 4 && name.includes(w)) best = Math.max(best, 1);
+    if (DOMAIN_ALIASES[tk]) matchedBrands.add(tk);
+    for (const al of (ALIASES[tk] || [])) {
+      if (DOMAIN_ALIASES[al]) matchedBrands.add(al);
     }
   }
-  return best;
+
+  const candidateWords = new Set(tokens);
+  for (const brand of matchedBrands) {
+    candidateWords.add(brand);
+    for (const w of (DOMAIN_ALIASES[brand] || [])) {
+      if (!w.includes('.')) candidateWords.add(w);
+    }
+  }
+  for (const tk of tokens) {
+    for (const w of (ALIASES[tk] || [])) {
+      if (!w.includes('.')) candidateWords.add(w);
+    }
+  }
+
+  let bestSite = 0;
+  let score = 0;
+  const compactIssuer = hasExplicitIssuer ? compact(rawIssuer) : '';
+
+  for (const w of candidateWords) {
+    if (w.length < 2 && w !== 'x') continue;
+    if (hasExplicitIssuer && compactIssuer) {
+      if (compactIssuer === w) {
+        bestSite = Math.max(bestSite, 3);
+        score = Math.max(score, 18);
+      } else if (w.length >= 3 && (compactIssuer.startsWith(w) || (w.length >= 5 && compactIssuer.includes(w)))) {
+        bestSite = Math.max(bestSite, 2);
+        score = Math.max(score, 14);
+      }
+    }
+    if (textHasToken(serviceText, w)) {
+      bestSite = Math.max(bestSite, hasExplicitIssuer ? 2 : 1);
+      score = Math.max(score, hasExplicitIssuer ? 14 : 10);
+    }
+  }
+
+  // Fallback ONLY for accounts WITHOUT an explicit issuer (e.g. Google 2FA imported with empty issuer & name="user@gmail.com")
+  let emailProviderFallback = false;
+  if (score === 0 && !hasExplicitIssuer) {
+    const accEmail = isEmailOnlyIssuer ? rawIssuer : (FULL_EMAIL_RX.test(rawName) ? rawName : '');
+    const emailDomain = accEmail ? accEmail.split('@')[1] : '';
+    if (emailDomain) {
+      for (const brand of matchedBrands) {
+        const providerDomains = EMAIL_PROVIDER_BRANDS[brand] || [];
+        if (providerDomains.some((pd) => emailDomain === pd || emailDomain.endsWith('.' + pd))) {
+          bestSite = Math.max(bestSite, 2);
+          score = 10;
+          emailProviderFallback = true;
+          break;
+        }
+      }
+    }
+  }
+
+  return { score, siteScore: bestSite, customMatched: false, emailProviderFallback };
+}
+
+// 0 = no match, higher = better match (used by popup site-aware sorting & tests)
+export function siteScore(account, host) {
+  return scoreAccountHost(account, host).siteScore;
+}
+
+export function isClear2faWinner(matches) {
+  if (!Array.isArray(matches) || !matches.length) return false;
+  if (matches.length === 1) return true;
+  const first = matches[0];
+  const second = matches[1];
+  if (first.exactAccount && !second?.exactAccount) return true;
+  if (first.exactAccount && (first.score - (second?.score || 0)) >= 15) return true;
+  if (first.exactAccount) {
+    const exacts = matches.filter((m) => m.exactAccount);
+    const firstCode = String(first.smartCode || first.code || '');
+    if (firstCode && exacts.every((m) => String(m.smartCode || m.code || '') === firstCode)) return true;
+  }
+  return false;
 }
 
 // ---------- brand tiles ----------

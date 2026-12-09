@@ -74,80 +74,73 @@ if (tg()?.webApp?.BackButton && (!tg()?.webApp?.isVersionAtLeast || tg().webApp.
   new MutationObserver(syncBackButton).observe(document.getElementById('modalRoot') || document.body, { childList: true });
 }
 
-// Native Telegram Camera QR Scanner hooked onto #qTabQr
-window.addEventListener('DOMContentLoaded', () => {
-  setTimeout(() => {
-    const qrBtn = document.getElementById('qTabQr');
-    if (qrBtn) {
-      qrBtn.title = 'টেলিগ্রাম ক্যামেরা দিয়ে 2FA QR স্ক্যান করুন';
-      qrBtn.onclick = async (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        try {
-          const text = await tg().scanQrPopup('আপনার 2FA বা Google Authenticator QR ক্যামেরায় ধরুন');
-          const parsed = [];
-          if (/^otpauth-migration:\/\//i.test(text.trim())) {
-            parsed.push(...decodeMigration(text.trim()));
-          } else if (/^otpauth:\/\//i.test(text.trim())) {
-            parsed.push(parseOtpauth(text.trim()));
-          }
-          if (!parsed.length) return toast('বৈধ 2FA QR কোড পাওয়া যায়নি');
-          const cur = loadVault();
-          const res = addAccounts(cur, parsed);
-          cur.updatedAt = Date.now();
-          saveVault(cur);
-          await chrome.storage.local.set({ authproVault: cur });
-          window.__omnikeyTgShim?.broadcastRuntimeMessage?.({ type: 'VK_VAULT_UPDATED_FROM_BG' });
-          tg()?.haptic?.('success');
-          toast(`✅ ${res.added}টি নতুন 2FA অ্যাকাউন্ট যোগ হয়েছে (${res.skipped} ডুপ্লিকেট)`);
-          location.reload();
-        } catch (err) {
-          toast(err?.message || 'QR স্ক্যান সম্পন্ন হয়নি');
+// Native Telegram Camera QR Scanner hooked onto #qTabQr (safe even if module loads after DOMContentLoaded)
+function bindTelegramUiHooks() {
+  const qrBtn = document.getElementById('qTabQr');
+  if (qrBtn && !qrBtn.dataset.tgBound) {
+    qrBtn.dataset.tgBound = '1';
+    qrBtn.title = 'টেলিগ্রাম ক্যামেরা দিয়ে 2FA QR স্ক্যান করুন';
+    qrBtn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      try {
+        const text = await tg().scanQrPopup('আপনার 2FA বা Google Authenticator QR ক্যামেরায় ধরুন');
+        const parsed = [];
+        if (/^otpauth-migration:\/\//i.test(text.trim())) {
+          parsed.push(...decodeMigration(text.trim()));
+        } else if (/^otpauth:\/\//i.test(text.trim())) {
+          parsed.push(parseOtpauth(text.trim()));
         }
-      };
-    }
+        if (!parsed.length) return toast('বৈধ 2FA QR কোড পাওয়া যায়নি');
+        const cur = loadVault();
+        const res = addAccounts(cur, parsed);
+        cur.updatedAt = Date.now();
+        saveVault(cur);
+        await chrome.storage.local.set({ authproVault: cur });
+        window.__omnikeyTgShim?.broadcastRuntimeMessage?.({ type: 'VK_VAULT_UPDATED_FROM_BG' });
+        tg()?.haptic?.('success');
+        toast(`✅ ${res.added}টি নতুন 2FA অ্যাকাউন্ট যোগ হয়েছে (${res.skipped} ডুপ্লিকেট)`);
+        location.reload();
+      } catch (err) {
+        toast(err?.message || 'QR স্ক্যান সম্পন্ন হয়নি');
+      }
+    };
+  }
 
-    // Repurpose Side Panel button into "Telegram Cloud & Bot Hub"
-    const sideBtn = document.getElementById('sideBtn');
-    if (sideBtn) {
-      sideBtn.title = 'Telegram Cloud, Bot Alerts ও Biometric হাব';
-      sideBtn.onclick = (e) => {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        window.__omnikeyOpenTelegramHub();
-      };
-    }
+  // Repurpose Side Panel button into "Telegram Cloud & Bot Hub"
+  const sideBtn = document.getElementById('sideBtn');
+  if (sideBtn && !sideBtn.dataset.tgBound) {
+    sideBtn.dataset.tgBound = '1';
+    sideBtn.title = 'Telegram Cloud, Bot Alerts ও Biometric হাব';
+    sideBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.__omnikeyOpenTelegramHub();
+    };
+  }
+}
 
-    // Telegram Biometric Unlock option when lock overlay is active
-    const lockEl = document.getElementById('lock');
-    if (lockEl && localStorage.getItem('om_tg_bio') === '1') {
-      setTimeout(async () => {
-        if (lockEl.classList.contains('hidden')) return;
-        const bio = await tg()?.authenticateBiometric?.('OMNIKEY আনলক করুন');
-        if (bio?.ok) {
-          lockEl.classList.add('hidden');
-          await chrome.storage.session.set({ authproUnlocked: true, authproLastActiveAt: Date.now() });
-          tg()?.haptic?.('success');
-        }
-      }, 350);
-    }
-  }, 350);
-});
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', () => setTimeout(bindTelegramUiHooks, 60), { once: true });
+} else {
+  setTimeout(bindTelegramUiHooks, 60);
+}
 
 window.__omnikeyOpenTelegramHub = async () => {
   const st = await chrome.storage.local.get(['clientId', 'serverUrl', 'activeAddr']);
   const botStatus = await tg()?.getBotMailAlertStatus?.().catch(() => ({ ok: false, linked: false }));
   const bioOn = localStorage.getItem('om_tg_bio') === '1';
+  const botHandle = TEMP_MAIL_CONFIG.telegramBotHandle || '@checkermail420_bot';
   const u = tg()?.user;
 
   const m = openModal(`
-    <h3>${ic('boltFull')} @Omnikeypro_bot হাব</h3>
+    <h3>${ic('boltFull')} ${esc(botHandle)} হাব</h3>
     <p class="hint">${u ? `সংযুক্ত Telegram: <b>${esc(u.first_name || '')} ${esc(u.username ? '@' + u.username : '')}</b>` : 'Live Temp Mail Bot Alerts ও ক্যামেরা QR স্ক্যান নিয়ন্ত্রণ করুন।'}</p>
 
     <div class="af-card" style="padding:11px;margin-bottom:9px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
         <div>
-          <b style="font-size:13px">📩 @Omnikeypro_bot লাইভ মেইল অ্যালার্ট</b>
+          <b style="font-size:13px">📩 ${esc(botHandle)} লাইভ মেইল অ্যালার্ট</b>
           <div class="hint" style="margin:2px 0 0">${botStatus?.linked ? 'সক্রিয় ✅ — নতুন Temp Mail ও OTP সরাসরি Telegram DM-এ যাবে' : 'চালু করলে মিনি-অ্যাপ বন্ধ থাকলেও নতুন OTP সরাসরি চ্যাটে আসবে'}</div>
         </div>
         <input type="checkbox" id="tgBotToggle" ${botStatus?.linked ? 'checked' : ''} style="width:20px;height:20px">

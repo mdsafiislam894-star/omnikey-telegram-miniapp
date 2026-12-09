@@ -81,14 +81,32 @@
   --orb-opacity: 0.35;
 }
 
-html.vk-embed body { background: transparent !important; }
+html.vk-embed body { background: transparent !important; touch-action: manipulation; }
 html.vk-embed .liquid-bg,
+html.vk-embed .orb,
 html.vk-embed #btn-theme { display: none !important; }
-html.vk-embed .top-header { padding: 6px 12px !important; box-shadow: none !important; }
+html.vk-embed .top-header { padding: 6px 12px !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html.vk-embed .top-header .header-title { font-size: 16px !important; }
 html.vk-embed .top-header .drop-emblem.sm { width: 26px !important; height: 26px !important; }
 html.vk-embed .top-header .avatar-btn { width: 30px !important; height: 30px !important; }
-html.vk-embed .main-scroll { padding-top: 8px; }
+html.vk-embed .main-scroll { padding-top: 8px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; contain: content; }
+html.vk-embed .drop-card,
+html.vk-embed .bw-card,
+html.vk-embed .risk-card,
+html.vk-embed .stat-box,
+html.vk-embed .btn-glass,
+html.vk-embed .bottom-nav,
+html.vk-embed .ctx-menu,
+html.vk-embed .modal-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.vk-embed .bw-card,
+html.vk-embed .risk-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+  contain: layout style paint;
+}
 [data-theme="dark"] .type-select option { color: #f2f7ff; background: #0e1530; }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }

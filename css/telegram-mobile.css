@@ -46,8 +46,8 @@ body {
   width: 100% !important;
   padding: 10px 14px 10px !important;
   gap: 8px !important;
-  backdrop-filter: blur(18px) saturate(1.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent) !important;
 }
 
@@ -79,7 +79,8 @@ body {
   padding: 3px !important;
   border-radius: 15px !important;
   gap: 3px !important;
-  backdrop-filter: blur(12px);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .topbar .icon-btn {
@@ -185,8 +186,12 @@ body {
 .card {
   border-radius: 20px !important;
   padding: 14px 14px 14px 16px !important;
-  backdrop-filter: blur(10px);
-  transition: transform .16s var(--ease-out), border-color .2s, box-shadow .2s !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+  contain: layout style paint;
+  transition: transform .12s ease, border-color .15s !important;
 }
 
 .card:active {
@@ -204,7 +209,44 @@ body {
 
 .af-card, .tm-msg-card {
   border-radius: 18px !important;
-  backdrop-filter: blur(10px);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
+  contain: layout style paint;
+}
+
+/* ---------- Ultra-Smooth 2GB RAM Mobile Performance Layer ---------- */
+html, body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.list, #mailView, #autofillView {
+  contain: content;
+  overscroll-behavior: contain;
+}
+.dock-liquid {
+  filter: none !important;
+}
+#dropTrail {
+  display: none !important;
+}
+#dropMain {
+  left: 0 !important;
+  will-change: transform;
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), width .18s cubic-bezier(.22, 1, .36, 1) !important;
+}
+:root:not([data-theme="light"]) .code,
+.empty-logo,
+.lock-logo {
+  filter: none !important;
+}
+.code.hide {
+  filter: blur(6px) !important;
+}
+.overlay, .sheet, .toast, .om-privacy-shield {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* ---------- Floating Action Button & Bottom Dock ---------- */
@@ -225,8 +267,8 @@ body {
   margin: 4px auto max(10px, env(safe-area-inset-bottom)) !important;
   padding: 5px !important;
   border-radius: 24px !important;
-  backdrop-filter: blur(22px) saturate(1.45) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(1.45) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .dock-btn {

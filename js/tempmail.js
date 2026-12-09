@@ -250,7 +250,7 @@ export function createTempMailController(container) {
       if (active && (wasOffline || sig !== lastSig || showFeedback)) render();
       lastSig = sig;
       updateBadge();
-      prefetchTop(5);
+      prefetchTop(2);
       setExtStorage({ inboxCache: incoming.slice(0, 30).map((m) => ({ id: m.id, from: m.from, to: m.to, subject: m.subject, date: m.date, read: m.read, otp: m.otp, service: m.service, links: m.links })) });
       if (showFeedback) toast('ইনবক্স আপডেট হয়েছে ✅');
     } catch {
@@ -601,7 +601,8 @@ export function createTempMailController(container) {
     inflight.set(id, pr);
     return pr;
   }
-  function prefetchTop(n = 5) {
+  function prefetchTop(n = 2) {
+    try { if (navigator.connection?.saveData) return; } catch {}
     (state.messages || []).slice(0, n).forEach((m) => { if (m?.id && !fullCache.has(m.id)) loadFull(m.id).catch(() => {}); });
   }
 
@@ -831,6 +832,10 @@ export function createTempMailController(container) {
     }
   }
 
+  const MAIL_PAGE_SIZE = 25;
+  let mailRenderLimit = MAIL_PAGE_SIZE;
+  let tmSearchTimer = null;
+
   function render() {
     const all = state.messages || [];
     const unread = all.filter((m) => !m.read).length;
@@ -846,6 +851,7 @@ export function createTempMailController(container) {
       }
       return true;
     });
+    const shownMsgs = msgs.slice(0, mailRenderLimit);
 
     const liveLabel = state.liveState === 'live' ? 'লাইভ' : state.liveState === 'offline' ? 'অফলাইন' : 'সংযুক্ত হচ্ছে…';
     const liveCls = state.liveState === 'live' ? 'ok' : state.liveState === 'offline' ? 'warn' : '';
@@ -918,7 +924,7 @@ export function createTempMailController(container) {
           </div>` : ''}
 
         <div class="inbox-list">
-          ${msgs.length ? msgs.map((msg, idx) => {
+          ${shownMsgs.length ? shownMsgs.map((msg, idx) => {
             const brand = detectBrand(msg.from, msg.subject, msg.service);
             const link = pickLink(msg);
             return `
@@ -944,6 +950,7 @@ export function createTempMailController(container) {
               <div class="empty-ico" style="font-size:30px">${ic('antenna')}</div>
               <p style="margin-bottom:4px">${qLower ? 'খোঁজার সাথে কোনো মেসেজ মেলেনি' : 'নতুন মেসেজের অপেক্ষায়…'}</p>
             </div>`}
+          ${msgs.length > shownMsgs.length ? `<button type="button" class="btn sm" id="tmLoadMoreBtn" style="margin:8px auto 4px;display:block">আরও ${toBn(msgs.length - shownMsgs.length)}টি মেইল দেখুন</button>` : ''}
         </div>
       </div>`;
 
@@ -974,7 +981,12 @@ export function createTempMailController(container) {
       moreToggle.onclick = () => { state.moreOpen = !state.moreOpen; render(); };
     }
     const searchInp = container.querySelector('#tmSearchInp');
-    if (searchInp) searchInp.oninput = (e) => { state.searchQuery = e.target.value; render(); };
+    if (searchInp) searchInp.oninput = (e) => {
+      state.searchQuery = e.target.value;
+      mailRenderLimit = MAIL_PAGE_SIZE;
+      clearTimeout(tmSearchTimer);
+      tmSearchTimer = setTimeout(() => render(), 130);
+    };
     const markAllBtn = container.querySelector('#tmMarkReadBtn');
     if (markAllBtn) {
       markAllBtn.onclick = () => {
@@ -1055,10 +1067,17 @@ export function createTempMailController(container) {
 
     container.querySelectorAll('[data-f]').forEach((c) => (c.onclick = () => {
       state.filter = c.dataset.f;
+      mailRenderLimit = MAIL_PAGE_SIZE;
       render();
     }));
 
-    container.querySelectorAll('.tm-msg-card').forEach((card) => (card.onclick = async (e) => {
+    const loadMoreBtn = container.querySelector('#tmLoadMoreBtn');
+    if (loadMoreBtn) loadMoreBtn.onclick = () => { mailRenderLimit += MAIL_PAGE_SIZE; render(); };
+
+    const inboxListEl = container.querySelector('.inbox-list');
+    if (inboxListEl) inboxListEl.onclick = async (e) => {
+      const card = e.target.closest('.tm-msg-card');
+      if (!card) return;
       const otpBtn = e.target.closest('[data-motp]');
       if (otpBtn) {
         e.stopPropagation();
@@ -1080,7 +1099,7 @@ export function createTempMailController(container) {
       }
       const msg = state.messages.find((x) => x.id === card.dataset.mid);
       if (msg) openFullReader(msg);
-    }));
+    };
   }
 
   let initInflight = null;
@@ -1167,7 +1186,7 @@ export function createTempMailController(container) {
     clearInterval(state.pollTimer);
     state.pollTimer = setInterval(() => {
       if (active && !document.hidden) fetchMessages(false);
-    }, state.liveState === 'live' ? 4500 : 2200);
+    }, state.liveState === 'live' ? 5500 : 2500);
     if (!state.visHooked) {
       state.visHooked = true;
       const wake = () => { if (active && !document.hidden) { if (!state.evtSource) connectSSE(); fetchMessages(false); } };
@@ -1202,7 +1221,7 @@ export function createTempMailController(container) {
         if (active && !state.pollTimer) {
           state.pollTimer = setInterval(() => {
             if (active && !document.hidden) fetchMessages(false);
-          }, state.liveState === 'live' ? 4500 : 2200);
+          }, state.liveState === 'live' ? 5500 : 2500);
         }
       }).catch(() => {});
     },

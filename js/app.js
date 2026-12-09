@@ -353,7 +353,8 @@ const autofillController = createAutoFillController($('#autofillView'));
 const TAB_ORDER = ['vault', 'auth', 'mail', 'autofill'];
 const TAB_BTN = { auth: '#tabAuth', mail: '#tabMail', autofill: '#tabAutofill', vault: '#tabVault' };
 const TAB_VIEW = { auth: '#authView', mail: '#mailView', autofill: '#autofillView', vault: '#vaultView' };
-const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isMobileLite = Boolean(window.__omnikeyTg?.isTelegram) || window.innerWidth <= 520;
+const reduceMotion = () => isMobileLite || matchMedia('(prefers-reduced-motion: reduce)').matches;
 let dropPos = null; // { x, w } of the water drop currently resting under a tab
 
 function tabRect(tab) {
@@ -362,7 +363,18 @@ function tabRect(tab) {
 }
 
 function placeDrop(r) {
-  for (const el of [$('#dropMain'), $('#dropTrail')]) {
+  const main = $('#dropMain');
+  const trail = $('#dropTrail');
+  if (!main) return;
+  if (isMobileLite) {
+    main.style.left = '0px';
+    main.style.width = r.w + 'px';
+    main.style.transform = `translate3d(${r.x}px, 0, 0)`;
+    dropPos = r;
+    return;
+  }
+  for (const el of [main, trail]) {
+    if (!el) continue;
     el.getAnimations().forEach((a) => a.cancel());
     el.style.left = r.x + 'px';
     el.style.width = r.w + 'px';
@@ -477,13 +489,21 @@ function visibleAccounts() {
 
 function renderChips() {
   const groups = vault.groups || [];
-  $('#groups').innerHTML = groups.length
+  const grpEl = $('#groups');
+  grpEl.innerHTML = groups.length
     ? [''].concat(groups).map((g) =>
       `<button class="chip ${settings.group === g ? 'active' : ''}" data-g="${esc(g)}">${g ? esc(g) : 'সব'}</button>`).join('')
     : '';
-  $('#groups').querySelectorAll('.chip').forEach((c) => (c.onclick = () => {
-    settings.group = c.dataset.g; localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); render();
-  }));
+  if (!grpEl._delegated) {
+    grpEl._delegated = true;
+    grpEl.onclick = (e) => {
+      const c = e.target.closest('.chip');
+      if (!c) return;
+      settings.group = c.dataset.g;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      render();
+    };
+  }
 }
 
 const R = 14, CIRC = 2 * Math.PI * R;
@@ -525,7 +545,7 @@ function cardHtml(a, idx, total) {
   </div>`;
 }
 
-const LIST_BATCH = 60;
+const LIST_BATCH = isMobileLite ? 25 : 60;
 let renderLimit = LIST_BATCH;
 let lastVisibleIds = [];
 let visibleTickRows = [];
@@ -643,7 +663,7 @@ function reveal(id) {
 
 let lastCounters = {};
 async function tick(force = false) {
-  if (!force && (document.hidden || currentTab !== 'auth')) return;
+  if (!force && (document.hidden || currentTab !== 'auth' || !$('#lock')?.classList?.contains('hidden'))) return;
   const now = Date.now();
   await Promise.all(visibleTickRows.map(async (row) => {
     const a = row.account;
@@ -667,17 +687,23 @@ async function tick(force = false) {
       } catch { codeEl.textContent = 'ERROR'; }
     }
     const isHidden = settings.hideCodes && !revealed.has(a.id);
-    codeEl.classList.toggle('hide', isHidden);
+    if (row.lastHidden !== isHidden) {
+      row.lastHidden = isHidden;
+      codeEl.classList.toggle('hide', isHidden);
+    }
     if (a.type !== 'hotp') {
       const left = secondsLeft(period, now);
-      if (ring) {
-        const soon = left <= 5;
-        ring.classList.toggle('soon', soon);
-        codeEl.classList.toggle('soon', soon);
-        if (secEl) secEl.textContent = left;
-        if (fgEl) fgEl.style.strokeDashoffset = CIRC * (1 - left / period);
+      if (force || row.lastLeft !== left) {
+        row.lastLeft = left;
+        if (ring) {
+          const soon = left <= 5;
+          ring.classList.toggle('soon', soon);
+          codeEl.classList.toggle('soon', soon);
+          if (secEl) secEl.textContent = left;
+          if (fgEl) fgEl.style.strokeDashoffset = CIRC * (1 - left / period);
+        }
+        if (nextEl) nextEl.classList.toggle('show', settings.showNextCode !== false && !isHidden && left <= 8);
       }
-      if (nextEl) nextEl.classList.toggle('show', settings.showNextCode !== false && !isHidden && left <= 8);
     }
   }));
 }

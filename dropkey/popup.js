@@ -168,7 +168,11 @@
     if (res && res.synced) {
       vault = await C.loadVault(session.key, session.storageKey);
       fetchAuthPro2faCodes(false);
-    if (!authPro2faTimer) authPro2faTimer = setInterval(() => fetchAuthPro2faCodes(true), 2500);
+    if (!authPro2faTimer) authPro2faTimer = setInterval(() => {
+      if (document.hidden) return;
+      try { if (window.frameElement?.closest('.hidden')) return; } catch {}
+      fetchAuthPro2faCodes(true);
+    }, 3000);
     renderVaultTab(); renderPasskeyTab(); renderHealthTab();
     }
     return res;
@@ -311,7 +315,11 @@
     $('btn-group-toggle').classList.toggle('active', Boolean(settings.groupedView));
 
     fetchAuthPro2faCodes(false);
-    if (!authPro2faTimer) authPro2faTimer = setInterval(() => fetchAuthPro2faCodes(true), 2500);
+    if (!authPro2faTimer) authPro2faTimer = setInterval(() => {
+      if (document.hidden) return;
+      try { if (window.frameElement?.closest('.hidden')) return; } catch {}
+      fetchAuthPro2faCodes(true);
+    }, 3000);
     renderVaultTab();
   }
 

@@ -33,9 +33,109 @@
 
   async function copySecret(text, label = 'কপি হয়েছে') {
     if (!text) return;
-    await navigator.clipboard.writeText(text);
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (_) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {}
+    }
+    if (!ok) return toast('কপি করা যায়নি');
     chrome.runtime.sendMessage({ t: 'schedule_clipboard_clear', expectedText: text }).catch(() => {});
     toast(`${label} (৩০ সেকেন্ড পর অটো-ক্লিয়ার হবে)`);
+  }
+
+  async function findTargetWebTab() {
+    if (!chrome.tabs?.query) return null;
+    try {
+      const [cur] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (cur && cur.id && /^https?:\/\//i.test(cur.url || '')) return cur;
+      const [lastAct] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (lastAct && lastAct.id && /^https?:\/\//i.test(lastAct.url || '')) return lastAct;
+      const all = await chrome.tabs.query({ windowType: 'normal' });
+      const webTabs = (all || [])
+        .filter(t => t && t.id && /^https?:\/\//i.test(t.url || ''))
+        .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.lastAccessed || 0) - Number(a.lastAccessed || 0));
+      return webTabs[0] || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function askConfirmThreeWay(opts) {
+    if (typeof window.dkConfirm === 'function') return await window.dkConfirm(opts);
+    return await new Promise((resolve) => {
+      ensureCardStyles();
+      const box = document.createElement('div');
+      box.className = 'dk-v10-ov';
+      box.style.zIndex = '10060';
+      box.innerHTML = `<div class="dk-v10-sheet" style="max-width:340px;padding:16px;gap:10px;">
+        <strong style="font-size:14.5px;">${esc(opts.title || 'নিশ্চিত করুন')}</strong>
+        <div style="font-size:12px;opacity:.85;line-height:1.45;">${esc(opts.sub || '')}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="dkc-ok" style="flex:1;padding:8px;border-radius:10px;border:none;background:var(--grad-drop,#2563eb);color:#fff;font-weight:700;cursor:pointer;">${esc(opts.okLabel || 'নিশ্চিত করুন')}</button>
+          ${opts.neutralLabel ? `<button id="dkc-mid" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:700;cursor:pointer;">${esc(opts.neutralLabel)}</button>` : ''}
+          <button id="dkc-no" style="padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;font-weight:700;cursor:pointer;">বাতিল</button>
+        </div>
+      </div>`;
+      document.body.appendChild(box);
+      const end = (v) => { box.remove(); resolve(v); };
+      box.querySelector('#dkc-ok').onclick = () => end(true);
+      const mBtn = box.querySelector('#dkc-mid');
+      if (mBtn) mBtn.onclick = () => end('no_cvv');
+      box.querySelector('#dkc-no').onclick = () => end(opts.neutralLabel ? null : false);
+    });
+  }
+
+  async function triggerExplicitPageFill(kind, id, closeSheet) {
+    const tab = await findTargetWebTab();
+    if (!tab || !tab.id) return toast('কোনো সক্রিয় ব্রাউজার ওয়েবপেজ ট্যাব পাওয়া যায়নি');
+
+    let includeCvv = false;
+    if (kind === 'card') {
+      const choice = await askConfirmThreeWay({
+        title: 'Spectra নিরাপত্তা নিশ্চিতকরণ',
+        sub: 'আপনি কি এই পেজে কার্ডের CVV কোডসহ তথ্য ফিল করতে চান?',
+        okLabel: 'CVV সহ ফিল',
+        neutralLabel: 'CVV ছাড়া ফিল',
+      });
+      if (choice === null) return; // বাতিল করলে পেজে কিছুই ফিল হবে না
+      includeCvv = choice === true;
+    }
+
+    await chrome.runtime.sendMessage({ t: 'authorize_explicit_fill', tabId: tab.id, kind, id }).catch(() => null);
+    const payload = kind === 'card'
+      ? { t: 'dk_fill_card', id, includeCvv }
+      : { t: 'dk_fill_identity', id };
+
+    let sentOk = false;
+    try {
+      await chrome.tabs.sendMessage(tab.id, payload);
+      sentOk = true;
+    } catch (_) {
+      if (chrome.scripting?.executeScript) {
+        try {
+          await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['dropkey/content.js'] });
+          await chrome.tabs.sendMessage(tab.id, payload);
+          sentOk = true;
+        } catch (_) {}
+      }
+    }
+
+    if (!sentOk) {
+      return toast('এই পেজে ফিল করা যায়নি — পেজটি একবার রিফ্রেশ করে আবার চেষ্টা করুন');
+    }
+    toast('✓ পেজে অটো-ফিল পাঠানো হয়েছে');
+    if (closeSheet) closeSheet();
   }
 
   function ensureCardStyles() {
@@ -515,16 +615,7 @@
           if (card && card.number) copySecret(String(card.number).replace(/\D/g, ''), 'কার্ড নম্বর কপি');
         });
         stack.querySelectorAll('[data-cp]').forEach(btn => btn.onclick = () => copySecret(btn.dataset.cp, `${btn.dataset.lbl || ''} কপি হয়েছে`));
-        stack.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
-          if (tab && tab.id) {
-            const includeCvv = typeof window.dkConfirm === 'function'
-              ? await window.dkConfirm({ title: 'Spectra নিরাপত্তা নিশ্চিতকরণ', sub: 'আপনি কি এই পেজে কার্ডের CVV কোডসহ তথ্য ফিল করতে চান? (বাতিল দিলে CVV ছাড়া ফিল হবে)', okLabel: 'CVV সহ ফিল' })
-              : false;
-            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_card', id: btn.dataset.fill, includeCvv }).catch(() => {});
-            close();
-          } else toast('সক্রিয় ব্রাউজার ট্যাব পাওয়া যায়নি');
-        });
+        stack.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = () => triggerExplicitPageFill('card', btn.dataset.fill, close));
         stack.querySelectorAll('[data-edit]').forEach(btn => btn.onclick = () => {
           editingCardId = btn.dataset.edit;
           cardFormOpen = true;
@@ -591,13 +682,7 @@
         }
 
         listEl.querySelectorAll('[data-copy]').forEach(btn => btn.onclick = () => copySecret(btn.dataset.copy));
-        listEl.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
-          if (tab && tab.id) {
-            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_identity', id: btn.dataset.fill }).catch(() => {});
-            close();
-          }
-        });
+        listEl.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = () => triggerExplicitPageFill('identity', btn.dataset.fill, close));
         listEl.querySelectorAll('[data-del]').forEach(btn => btn.onclick = async () => {
           const typeKey = { identities: 'identity', notes: 'note', documents: 'document', developerItems: 'developer' }[activeTab];
           const r = await withVault(v => C.moveToTrash(v, typeKey, btn.dataset.del));
@@ -729,7 +814,7 @@
     const data = await withVault();
     if (!data) return;
     const { vault } = data;
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
+    const tab = await findTargetWebTab();
     const currentHost = tab && tab.url ? C.extractHost(tab.url) : '';
     const existingRule = (vault.siteRules && vault.siteRules[currentHost]) || { fillMode: 'ask', matchMode: 'base', pattern: '' };
     const report = H.analyzeVault(vault);

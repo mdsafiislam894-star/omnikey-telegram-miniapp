@@ -146,15 +146,33 @@
     window.close();
   }
 
+  function legacyCopyText(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (_) { return false; }
+  }
+
   function copyText(text, label, isSecret = false) {
     if (!text) return showToast('কপি করার কিছু নেই', true);
-    navigator.clipboard.writeText(text).then(() => {
+    const onDone = () => {
       const sec = (settings && Number(settings.clipboardClearSeconds)) || 30;
       showToast(isSecret && sec > 0 ? `${label} কপি হয়েছে (${sec}s পর ক্লিয়ার)` : `${label} কপি হয়েছে`);
       if (isSecret && sec > 0) {
         chrome.runtime.sendMessage({ t: 'schedule_clipboard_clear', seconds: sec, expectedText: text }).catch(() => {});
       }
-    }).catch(() => showToast('কপি করা যায়নি', true));
+    };
+    navigator.clipboard.writeText(text).then(onDone).catch(() => {
+      if (legacyCopyText(text)) onDone();
+      else showToast('কপি করা যায়নি', true);
+    });
   }
 
   function updateSyncStatusUI(meta) {
@@ -674,9 +692,9 @@
   async function directScriptFill(tabId, user, pass, totpCode) {
     try {
       // Ensure dropkey/content.js is injected on already-open tabs so Step 2 (password page) also auto-fills!
-      await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['dropkey/content.js'] }).catch(() => {});
+      await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['dropkey/content.js'] }).catch(() => {});
       const results = await chrome.scripting.executeScript({
-        target: { tabId, frameIds: [0] },
+        target: { tabId, allFrames: true },
         args: [user || '', pass || '', totpCode || ''],
         func: (u, p, otp) => {
           const setVal = (el, val) => {
@@ -1662,8 +1680,10 @@
   if ($('fw-skip')) $('fw-skip').addEventListener('click', () => { if (wizIdx < wizQueue.length - 1) { wizIdx++; renderFixWizardStep(); } });
   if ($('fw-done')) $('fw-done').addEventListener('click', () => { $('fix-wizard-modal').hidden = true; renderHealthTab(); renderVaultTab(); showToast(`সিকিউরিটি ফিক্স সম্পন্ন (${wizFixed}টি আপডেট) ✅`); });
 
-  function openConfirmModal({ title = 'নিশ্চিত করুন', sub = '', okLabel = 'নিশ্চিত করুন', danger = false }) {
+  function openConfirmModal({ title = 'নিশ্চিত করুন', sub = '', okLabel = 'নিশ্চিত করুন', neutralLabel = '', danger = false }) {
     return new Promise((resolve) => {
+      const midBtn = $('pwp-mid');
+      const hasMid = Boolean(neutralLabel);
       $('pwp-title').textContent = title;
       $('pwp-sub').textContent = sub;
       $('pwp-input').hidden = true;
@@ -1671,6 +1691,10 @@
       $('pwp-err').textContent = '';
       $('pwp-ok').textContent = okLabel;
       $('pwp-ok').classList.toggle('btn-danger', Boolean(danger));
+      if (midBtn) {
+        midBtn.textContent = neutralLabel || '';
+        midBtn.hidden = !hasMid;
+      }
       $('pw-prompt-modal').hidden = false;
 
       const cleanup = (val) => {
@@ -1678,14 +1702,16 @@
         $('pwp-input').hidden = false;
         $('pwp-ok').textContent = 'নিশ্চিত করুন';
         $('pwp-ok').classList.remove('btn-danger');
+        if (midBtn) { midBtn.hidden = true; midBtn.onclick = null; }
         $('pwp-ok').onclick = null;
         $('pwp-cancel').onclick = null;
         $('pwp-close').onclick = null;
         resolve(val);
       };
       $('pwp-ok').onclick = () => cleanup(true);
-      $('pwp-cancel').onclick = () => cleanup(false);
-      $('pwp-close').onclick = () => cleanup(false);
+      if (midBtn && hasMid) midBtn.onclick = () => cleanup('no_cvv');
+      $('pwp-cancel').onclick = () => cleanup(hasMid ? null : false);
+      $('pwp-close').onclick = () => cleanup(hasMid ? null : false);
     });
   }
   window.dkConfirm = openConfirmModal;
@@ -1799,6 +1825,19 @@
         renderVaultTab();
       }
     });
+    const refreshActiveTabCtx = async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tab && tab.url) {
+          activeTab = tab;
+          activeHost = /^https?:\/\//i.test(tab.url) ? C.extractHost(tab.url) : '';
+          if (vault && currentNav === 'vault') renderVaultTab();
+          else if (vault && currentNav === 'passkey') renderPasskeyTab();
+        }
+      } catch (_) {}
+    };
+    chrome.tabs?.onActivated?.addListener?.(() => refreshActiveTabCtx());
+    chrome.tabs?.onUpdated?.addListener?.((_tid, info) => { if (info.url || info.status === 'complete') refreshActiveTabCtx(); });
   } catch (_) {}
 
   init();

@@ -557,8 +557,10 @@
   }
 
 
-  function openConfirmV({ title = 'নিশ্চিত করুন', sub = '', okLabel = 'নিশ্চিত করুন', danger = false }) {
+  function openConfirmV({ title = 'নিশ্চিত করুন', sub = '', okLabel = 'নিশ্চিত করুন', neutralLabel = '', danger = false }) {
     return new Promise((resolve) => {
+      const midBtn = $('pwp-mid');
+      const hasMid = Boolean(neutralLabel);
       $('pwp-title').textContent = title;
       $('pwp-sub').textContent = sub;
       $('pwp-input').hidden = true;
@@ -566,17 +568,26 @@
       $('pwp-err').textContent = '';
       $('pwp-ok').textContent = okLabel;
       $('pwp-ok').classList.toggle('btn-danger', Boolean(danger));
+      if (midBtn) {
+        midBtn.textContent = neutralLabel || '';
+        midBtn.hidden = !hasMid;
+      }
       $('pw-prompt-modal').hidden = false;
       const done = (v) => {
         $('pw-prompt-modal').hidden = true;
         $('pwp-input').hidden = false;
         $('pwp-ok').textContent = 'নিশ্চিত করুন';
         $('pwp-ok').classList.remove('btn-danger');
+        if (midBtn) { midBtn.hidden = true; midBtn.onclick = null; }
+        $('pwp-ok').onclick = null;
+        $('pwp-cancel').onclick = null;
+        $('pwp-close').onclick = null;
         resolve(v);
       };
       $('pwp-ok').onclick = () => done(true);
-      $('pwp-cancel').onclick = () => done(false);
-      $('pwp-close').onclick = () => done(false);
+      if (midBtn && hasMid) midBtn.onclick = () => done('no_cvv');
+      $('pwp-cancel').onclick = () => done(hasMid ? null : false);
+      $('pwp-close').onclick = () => done(hasMid ? null : false);
     });
   }
   window.dkConfirm = openConfirmV;

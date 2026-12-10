@@ -742,7 +742,7 @@ video.cam { width: 100%; border-radius: 12px; background: #000; aspect-ratio: 4/
   left: 50%;
   bottom: 16px;
   transform: translateX(-50%);
-  z-index: 90;
+  z-index: 250;
   background: var(--sheet-bg);
   color: var(--text);
   padding: 9px 14px;

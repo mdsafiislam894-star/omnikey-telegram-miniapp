@@ -7,7 +7,7 @@
   <script src="../js/telegram-web-shim.js?v=1201"></script>
   <script src="theme-boot.js?v=1201"></script>
   <link rel="stylesheet" href="../css/themes.css?v=1201">
-  <link rel="stylesheet" href="styles.css?v=1201">
+  <link rel="stylesheet" href="styles.css?v=1204">
   <style>
     html, body { width: 100%; height: 100%; overflow: hidden; }
     .app-shell { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; }
@@ -558,8 +558,9 @@
       <input id="pwp-input" class="input" type="password" autocomplete="off" style="margin-bottom:8px;">
       <input id="pwp-confirm" class="input" type="password" placeholder="পুনরায় লিখুন" autocomplete="off" style="margin-bottom:8px;" hidden>
       <div id="pwp-err" style="font-size:11.5px;color:#dc2626;font-weight:700;min-height:16px;margin-bottom:8px;"></div>
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button id="pwp-ok" class="btn" style="flex:1;">নিশ্চিত করুন</button>
+        <button id="pwp-mid" class="btn btn-glass" hidden></button>
         <button id="pwp-cancel" class="btn btn-glass">বাতিল</button>
       </div>
     </div>
@@ -593,7 +594,7 @@
   <script src="auth.js?v=1201"></script>
   <script src="health.js?v=1203"></script>
   <script src="importer.js?v=1201"></script>
-  <script src="popup.js?v=1203"></script>
-  <script src="v10-ui.js?v=1203"></script>
+  <script src="popup.js?v=1204"></script>
+  <script src="v10-ui.js?v=1204"></script>
 </body>
 </html>

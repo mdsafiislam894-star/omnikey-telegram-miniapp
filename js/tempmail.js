@@ -901,6 +901,7 @@ export function createTempMailController(container) {
             <button class="btn sm" id="tmChooseBtn">${ic('pencil','sm')} বাছুন</button>
             <button class="btn sm" id="tmComboBtn" title="ইমেইল + পাসওয়ার্ড একসাথে তৈরি ও পেজে বসান">${ic('key','sm')} +পাস</button>
             <button class="btn sm" id="tmDomBtn" title="ডোমেইন পরিবর্তন">${ic('globe','sm')} ডোমেইন</button>
+            <button class="btn sm" id="tmSiteHistBtn" title="কোন সাইটে কোন Temp Mail দিয়েছেন">${ic('globe','sm')} সাইট হিস্ট্রি</button>
             <button class="btn sm" id="tmQrBtn" title="QR কোড">${ic('qr','sm')} QR</button>
             <button class="btn sm" id="tmTestOtpBtn" title="টেস্ট OTP পাঠান">${ic('shieldCheck','sm')} টেস্ট OTP</button>
           </div>` : ''}
@@ -1060,6 +1061,8 @@ export function createTempMailController(container) {
     if (chooseBtn) chooseBtn.onclick = openCustomModal;
     const domBtn = container.querySelector('#tmDomBtn');
     if (domBtn) domBtn.onclick = openDomainModal;
+    const siteHistBtn = container.querySelector('#tmSiteHistBtn');
+    if (siteHistBtn) siteHistBtn.onclick = openSiteMailHistoryModal;
     const qrBtn = container.querySelector('#tmQrBtn');
     if (qrBtn) qrBtn.onclick = openAddrQrModal;
     const testBtn = container.querySelector('#tmTestOtpBtn');
@@ -1100,6 +1103,69 @@ export function createTempMailController(container) {
       const msg = state.messages.find((x) => x.id === card.dataset.mid);
       if (msg) openFullReader(msg);
     };
+  }
+
+  async function openSiteMailHistoryModal() {
+    const st = await getExtStorage(['vkSiteMailMap']);
+    let map = { ...(st.vkSiteMailMap || {}) };
+    const m = openModal(`
+      <h3>${ic('globe')} সাইট → Temp Mail হিস্ট্রি</h3>
+      <p class="hint">কোন ওয়েবসাইটে কোন Temp Mail ব্যবহার করেছিলেন — এক ক্লিকে কপি বা ইনবক্সে ফিল্টার করুন।</p>
+      <div class="field"><input id="smhQ" type="search" placeholder="🔍 সাইট বা ইমেইল খুঁজুন…" autocomplete="off"></div>
+      <div id="smhList" style="max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+    `);
+    const listEl = m.el.querySelector('#smhList');
+    const qEl = m.el.querySelector('#smhQ');
+    const draw = () => {
+      const q = (qEl.value || '').trim().toLowerCase();
+      const rows = Object.entries(map)
+        .filter(([site, v]) => {
+          const addr = typeof v === 'string' ? v : (v?.addr || '');
+          return !q || site.toLowerCase().includes(q) || addr.toLowerCase().includes(q);
+        })
+        .sort((a, b) => Number(b[1]?.updatedAt || 0) - Number(a[1]?.updatedAt || 0));
+      if (!rows.length) {
+        listEl.innerHTML = `<p class="hint" style="text-align:center;padding:18px 0">${q ? 'কোনো মিল পাওয়া যায়নি' : 'এখনো কোনো সাইটে Temp Mail ব্যবহার করা হয়নি'}</p>`;
+        return;
+      }
+      listEl.innerHTML = rows.map(([site, v]) => {
+        const addr = typeof v === 'string' ? v : (v?.addr || '');
+        const when = v?.updatedAt ? new Date(v.updatedAt).toLocaleDateString('bn-BD') : '';
+        return `
+          <div class="af-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;justify-content:space-between">
+            <div style="min-width:0;flex:1">
+              <div style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🌐 ${esc(site)} ${when ? `<span class="mini-muted" style="font-weight:500">· ${esc(when)}</span>` : ''}</div>
+              <div style="font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(addr)}</div>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0">
+              <button type="button" class="btn sm" data-smh-copy="${esc(addr)}" title="ইমেইল কপি">কপি</button>
+              <button type="button" class="btn sm" data-smh-filter="${esc(addr)}" title="এই মেইলের ইনবক্স দেখুন">ইনবক্স</button>
+              <button type="button" class="btn sm danger" data-smh-del="${esc(site)}" title="মুছুন">✕</button>
+            </div>
+          </div>`;
+      }).join('');
+      listEl.querySelectorAll('[data-smh-copy]').forEach((b) => {
+        b.onclick = async () => { await copyText(b.dataset.smhCopy); toast('ইমেইল কপি হয়েছে ✓'); };
+      });
+      listEl.querySelectorAll('[data-smh-filter]').forEach((b) => {
+        b.onclick = () => {
+          state.searchOpen = true;
+          state.searchQuery = b.dataset.smhFilter;
+          m.close();
+          render();
+          toast('এই মেইলের ইনবক্স ফিল্টার করা হয়েছে 🔍');
+        };
+      });
+      listEl.querySelectorAll('[data-smh-del]').forEach((b) => {
+        b.onclick = async () => {
+          delete map[b.dataset.smhDel];
+          await setExtStorage({ vkSiteMailMap: map });
+          draw();
+        };
+      });
+    };
+    qEl.oninput = draw;
+    draw();
   }
 
   let initInflight = null;

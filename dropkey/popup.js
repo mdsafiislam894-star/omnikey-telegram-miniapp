@@ -101,6 +101,8 @@
 
   function showToast(msg, isErr = false) {
     const t = $('toast');
+    if (!t) return;
+    t.hidden = false;
     t.textContent = msg;
     t.className = 'toast show' + (isErr ? ' err' : '');
     clearTimeout(t._tm);
@@ -125,7 +127,7 @@
   function applyTheme(theme, palette) {
     const prefs = getParentThemePrefs();
     const t = theme === 'dark' || theme === 'light' ? theme : (prefs?.theme === 'dark' ? 'dark' : 'light');
-    const p = palette || prefs?.palette || 'claude';
+    const p = palette || prefs?.palette || 'prism';
     document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-palette', p);
     const btn = $('btn-theme');
@@ -193,19 +195,29 @@
     updateSyncStatusUI(meta);
     if (res && res.synced) {
       vault = await C.loadVault(session.key, session.storageKey);
-      fetchAuthPro2faCodes(false);
-    if (!authPro2faTimer) authPro2faTimer = setInterval(() => {
-      if (document.hidden) return;
-      try { if (window.frameElement?.closest('.hidden')) return; } catch {}
-      fetchAuthPro2faCodes(true);
-    }, 3000);
-    renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+      renderVaultTab(); renderPasskeyTab(); renderHealthTab();
     }
     return res;
   }
 
-  async function persistVault() {
-    await C.saveVault(vault, session.key, session.salt, session.storageKey);
+  async function persistVault(mutatorFn = null) {
+    if (!session) return;
+    if (typeof mutatorFn === 'function') {
+      const res = await C.mutateVault(session, mutatorFn);
+      vault = res.vault;
+    } else {
+      const snap = vault;
+      const res = await C.mutateVault(session, (cur) => {
+        if (!cur) return;
+        cur.logins = snap.logins;
+        cur.passkeys = snap.passkeys;
+        cur.deletedIds = { ...(cur.deletedIds || {}), ...(snap.deletedIds || {}) };
+        cur.trash = snap.trash || cur.trash || [];
+        cur.accessLog = snap.accessLog || cur.accessLog || [];
+        cur.updatedAt = Date.now();
+      });
+      vault = res.vault;
+    }
     try { await chrome.storage.local.set({ vkUnifiedDirtyAt: Date.now() }); } catch (_) {}
     try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
     try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'VOLTKEY_DIRTY_SYNC' }, location.origin); } catch (_) {}
@@ -262,7 +274,7 @@
   async function init() {
     settings = await C.getSettings();
     const prefs = getParentThemePrefs();
-    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'aurora');
+    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'prism');
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTab = tab || null;
@@ -446,17 +458,20 @@
       return rawPasskeys.some(p => passkeyMatchesLogin(p, it));
     };
 
-    const logins = (vault.logins || []).map(it => ({
-      kind: 'login',
-      id: it.id,
-      title: it.name || C.extractHost(it.url) || 'Untitled',
-      sub: it.user || 'No username',
-      url: it.url || '',
-      favorite: Boolean(it.favorite),
-      hasPasskey: fastHasPasskey(it),
-      cat: C.detectCategory(it.url || it.androidPackage, it.name),
-      raw: it
-    }));
+    const activeProf = settings?.activeProfileId || 'all';
+    const logins = (vault.logins || [])
+      .filter(it => activeProf === 'all' || !it.profileId || it.profileId === activeProf)
+      .map(it => ({
+        kind: 'login',
+        id: it.id,
+        title: it.name || C.extractHost(it.url) || 'Untitled',
+        sub: it.user || 'No username',
+        url: it.url || '',
+        favorite: Boolean(it.favorite),
+        hasPasskey: fastHasPasskey(it),
+        cat: C.detectCategory(it.url || it.androidPackage, it.name),
+        raw: it
+      }));
 
     const passkeys = rawPasskeys.map(pk => ({
       kind: 'passkey',
@@ -595,13 +610,6 @@
                 body.innerHTML = gObj.items.map(it => buildVaultRowHtml(it, false)).join('');
                 attachFaviconFallbacks(body);
                 bindRowEvents(body);
-                body.querySelectorAll('.dk-live-2fa').forEach(btn => {
-                  btn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const code = btn.dataset['2faCode'];
-                    if (code) copyWithFeedback(code, `🔐 2FA কোড ${code} কপি হয়েছে!`);
-                  });
-                });
               }
             }
           } else {
@@ -624,13 +632,6 @@
 
     attachFaviconFallbacks(listEl);
     bindRowEvents(listEl);
-    listEl.querySelectorAll('.dk-live-2fa').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const code = btn.dataset['2faCode'];
-        if (code) copyWithFeedback(code, `🔐 2FA কোড ${code} কপি হয়েছে!`);
-      });
-    });
   }
 
   function buildVaultRowHtml(item, isCurrentSite) {
@@ -691,22 +692,33 @@
           };
           const visible = Array.from(document.querySelectorAll('input')).filter(i => {
             if (i.disabled || i.readOnly) return false;
+            const cs = getComputedStyle(i);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
             const r = i.getBoundingClientRect();
-            return r.width > 10 && r.height > 10;
+            return r.width > 10 && r.height > 10 && r.bottom >= 0 && r.right >= 0;
           });
           const passEl = visible.find(i => i.type === 'password');
           let userEl =
             visible.find(i => i.id === 'identifierId' || i.name === 'identifier' || i.type === 'email') ||
-            visible.find(i => ['email', 'text', 'tel'].includes((i.type || 'text').toLowerCase()) && !/search|query/i.test((i.name || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
+            visible.find(i => ['email', 'text', 'tel'].includes((i.type || 'text').toLowerCase()) && !/search|query|postal|zip|promo|coupon/i.test((i.name || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')));
           let ok = false;
           if (userEl && u) {
             ok = setVal(userEl, u) || ok;
             try { sessionStorage.setItem('dk_last_email_hint', u); } catch (_) {}
           }
-          if (passEl && p) ok = setVal(passEl, p) || ok;
+          const isSignup = (passEl?.autocomplete || '').toLowerCase() === 'new-password' || visible.filter(i => i.type === 'password').length >= 2;
+          if (passEl && p && !isSignup) ok = setVal(passEl, p) || ok;
           if (otp) {
-            const otpEl = visible.find(i => (i.autocomplete || '').toLowerCase() === 'one-time-code' || /otp|totp|2fa|code/i.test((i.name || '') + ' ' + (i.id || '')));
-            if (otpEl) ok = setVal(otpEl, otp) || ok;
+            const otpEl = visible.find(i => {
+              const t = (i.type || 'text').toLowerCase();
+              if (!['text', 'tel', 'number', 'password', ''].includes(t)) return false;
+              const nm = ((i.name || '') + ' ' + (i.id || '') + ' ' + (i.placeholder || '') + ' ' + (i.getAttribute('aria-label') || '')).toLowerCase();
+              if (/\b(postal|zip|promo|coupon|voucher|cvv|cvc|captcha|card|phone|mobile)\b/.test(nm)) return false;
+              return (i.autocomplete || '').toLowerCase() === 'one-time-code' || /\b(otp|totp|2fa|two.?factor|mfa|app_totp|auth.?code|verification.?code)\b/.test(nm);
+            });
+            const txt = (document.body?.innerText || '').slice(0, 1800).toLowerCase();
+            const isEmailSms = /\b(email|e-mail|sms|phone|mobile)\s+verification\b/i.test(txt) || /\bwill\s+be\s+sent\s+to\b/i.test(txt);
+            if (otpEl && !isEmailSms) ok = setVal(otpEl, otp) || ok;
           }
           return ok;
         }
@@ -726,7 +738,10 @@
         if (t) totpCode = t.code;
       }
       // Arm this tab in background so Step 2 (Password screen after clicking Next!) auto-fills this exact account!
-      await new Promise(r => chrome.runtime.sendMessage({ t: 'arm_tab_autologin', id: loginItem.id, tabId: activeTab.id, url: activeTab.url }, r));
+      const armRes = await new Promise(r => chrome.runtime.sendMessage({ t: 'arm_tab_autologin', id: loginItem.id, tabId: activeTab.id, url: activeTab.url }, r));
+      if (armRes && armRes.ok === false && armRes.error) {
+        return showToast(armRes.error, true);
+      }
 
       chrome.tabs.sendMessage(activeTab.id, {
         t: 'dk_fill_now',
@@ -757,6 +772,13 @@
   }
 
   function bindRowEvents(container) {
+    container.querySelectorAll('.dk-live-2fa').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const code = btn.dataset['2faCode'];
+        if (code) copyText(code, '2FA কোড', true);
+      });
+    });
     container.querySelectorAll('.bw-card').forEach(card => {
       const kind = card.getAttribute('data-kind');
       const id = card.getAttribute('data-id');
@@ -844,7 +866,7 @@
           if (act === 'fill') await autofillOrLaunch(item, false);
           else if (act === 'copy-user') copyText(item.user, 'ইউজারনেম');
           else if (act === 'copy-pass') copyText(item.pass, 'পাসওয়ার্ড', true);
-          else if (act === 'copy-totp') { const t = await C.generateTotp(item.totp); if (t) copyText(t.code, '2FA কোড'); }
+          else if (act === 'copy-totp') { const t = await C.generateTotp(item.totp); if (t) copyText(t.code, '2FA কোড', true); }
           else if (act === 'fav') {
             item.favorite = !item.favorite;
             item.updatedAt = Date.now();
@@ -858,13 +880,11 @@
             renderVaultTab();
             showToast('অ্যাকাউন্ট ক্লোন হয়েছে');
           } else if (act === 'del') {
-            if (!confirm('এই আইটেমটি স্থায়ীভাবে ডিলিট করবেন?')) return;
-            vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[id] = Date.now();
-            vault.logins = vault.logins.filter(x => x.id !== id);
-            await persistVault();
+            if (!(await openConfirmModal({ title: 'রিসাইকেল বিনে পাঠাবেন?', sub: 'এই আইটেমটি ৩০ দিনের জন্য রিসাইকেল বিনে থাকবে।', okLabel: 'মুছুন', danger: true }))) return;
+            await persistVault((cur) => { C.moveToTrash(cur, 'login', id); });
             renderVaultTab();
             renderHealthTab();
-            showToast('অ্যাকাউন্ট ডিলিট হয়েছে');
+            showToast('রিসাইকেল বিনে পাঠানো হয়েছে 🗑️');
           }
         });
       });
@@ -884,13 +904,11 @@
           if (act === 'launch') chrome.tabs.create({ url: 'https://' + pk.rpId });
           else if (act === 'copy-user') copyText(pk.userName || pk.rpId, 'ইউজারনেম');
           else if (act === 'del') {
-            if (!confirm('এই আইটেমটি স্থায়ীভাবে ডিলিট করবেন?')) return;
-            vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[id] = Date.now();
-            vault.passkeys = vault.passkeys.filter(x => x.id !== id);
-            await persistVault();
+            if (!(await openConfirmModal({ title: 'পাসকি মুছবেন?', sub: 'এই পাসকিটি ৩০ দিনের জন্য রিসাইকেল বিনে থাকবে।', okLabel: 'মুছুন', danger: true }))) return;
+            await persistVault((cur) => { C.moveToTrash(cur, 'passkey', id); });
             renderVaultTab();
             renderPasskeyTab();
-            showToast('পাসকি ডিলিট হয়েছে');
+            showToast('পাসকি রিসাইকেল বিনে পাঠানো হয়েছে 🗑️');
           }
         });
       });
@@ -1006,6 +1024,11 @@
     const dupCount = (rep.duplicateIds || []).length;
     $('dup-clean-bar').hidden = dupCount === 0;
     if (dupCount > 0) $('dup-clean-txt').textContent = `🧹 ${dupCount}টি ডুপ্লিকেট অ্যাকাউন্ট পাওয়া গেছে`;
+    if ($('btn-fix-wizard')) {
+      const wizCount = rep.accountReports.length;
+      $('btn-fix-wizard').hidden = wizCount === 0;
+      if (wizCount > 0) $('btn-fix-wizard').textContent = `🛠️ ফিক্স উইজার্ড (${wizCount})`;
+    }
 
     document.querySelectorAll('.stat-box').forEach(b => b.classList.toggle('active', b.getAttribute('data-hfilter') === healthFilter));
     const filterLabels = { all: 'সব সমস্যা', leaked: '🚨 লিকড পাসওয়ার্ড', reused: '🔁 একাধিক সাইটে ব্যবহৃত', weak: '⚠️ দুর্বল / ব্যক্তিগত তথ্যযুক্ত', no2fa: '🛡️ 2FA নেই / অনিরাপদ HTTP' };
@@ -1130,6 +1153,7 @@
           if (currentNav === 'vault') renderVaultTab();
           else if (currentNav === 'passkey') renderPasskeyTab();
           else if (currentNav === 'health') renderHealthTab();
+          try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
         }
       } catch (_) {}
     }
@@ -1362,10 +1386,10 @@
     const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  $('btn-export-csv').addEventListener('click', () => { downloadFile(`DropKey-Pro-Passwords-${Date.now()}.csv`, IMP.exportAsCSV(vault), 'text/csv;charset=utf-8'); showToast('CSV ডাউনলোড হয়েছে'); });
-  $('btn-export-json').addEventListener('click', () => {
-    if (!confirm('সতর্কতা: এই JSON ফাইলে আপনার সব পাসওয়ার্ড ও পাসকি প্রাইভেট কী অ-এনক্রিপ্টেড (Plaintext) অবস্থায় থাকবে। এনক্রিপ্টেড ব্যাকআপের জন্য ফুল ড্যাশবোর্ডের Mobile Backup ব্যবহার করুন। তবুও ডাউনলোড করবেন?')) return;
-    downloadFile(`DropKey-Pro-Vault-${Date.now()}.json`, JSON.stringify(vault, null, 2), 'application/json');
+  $('btn-export-csv').addEventListener('click', () => { downloadFile(`Spectra-Passwords-${Date.now()}.csv`, IMP.exportAsCSV(vault), 'text/csv;charset=utf-8'); showToast('CSV ডাউনলোড হয়েছে'); });
+  $('btn-export-json').addEventListener('click', async () => {
+    if (!(await openConfirmModal({ title: 'Plaintext JSON সতর্কতা', sub: 'এই JSON ফাইলে আপনার সব পাসওয়ার্ড ও পাসকি প্রাইভেট কী অ-এনক্রিপ্টেড অবস্থায় থাকবে। তবুও ডাউনলোড করবেন?', okLabel: 'ডাউনলোড', danger: true }))) return;
+    downloadFile(`Spectra-Vault-${Date.now()}.json`, JSON.stringify(vault, null, 2), 'application/json');
     showToast('JSON ডাউনলোড হয়েছে');
   });
 
@@ -1406,6 +1430,7 @@
     $('set-pk-trust-min').addEventListener('change', async (e) => {
       const m = Number(e.target.value) || 0;
       settings = await C.saveSettings({ passkeyTrustMinutes: m });
+      if (m === 0) chrome.runtime.sendMessage({ t: 'pk_lock_trust' }).catch(() => {});
       showToast(m > 0 ? `পাসকি ট্রাস্ট সেশন ${m} মিনিট সেট হয়েছে ✓` : 'প্রতিবার পাসকি PIN চাওয়া হবে');
     });
   }
@@ -1424,7 +1449,7 @@
     $('btn-clean-orphan-pk').addEventListener('click', async () => {
       const orphans = (vault.passkeys || []).filter(p => Boolean(p.orphanedAt));
       if (!orphans.length) return;
-      if (!confirm(`${orphans.length}টি অকার্যকর (সাইট থেকে মুছে ফেলা) পাসকি রিসাইকেল বিনে পাঠাবেন?`)) return;
+      if (!(await openConfirmModal({ title: 'অকার্যকর পাসকি পরিষ্কার', sub: `${orphans.length}টি অকার্যকর (সাইট থেকে মুছে ফেলা) পাসকি রিসাইকেল বিনে পাঠাবেন?`, okLabel: 'পরিষ্কার করুন', danger: true }))) return;
       await persistVault((cur) => { for (const p of orphans) C.moveToTrash(cur, 'passkey', p.id); });
       renderVaultTab(); renderPasskeyTab();
       showToast(`${orphans.length}টি অকার্যকর পাসকি পরিষ্কার করা হয়েছে 🗑️`);
@@ -1476,28 +1501,28 @@
   });
   $('pk-export-one').addEventListener('click', async () => {
     if (!inspectedPk) return;
-    if (!confirm('সতর্কতা: পাসকি JSON ফাইলে প্রাইভেট কী plaintext অবস্থায় থাকবে। ডাউনলোড করতে চান?')) return;
+    if (!(await openConfirmModal({ title: 'Passkey JSON সতর্কতা', sub: 'পাসকি JSON ফাইলে প্রাইভেট কী plaintext অবস্থায় থাকবে। ডাউনলোড করতে চান?', okLabel: 'ডাউনলোড', danger: true }))) return;
     if (settings.passkeyPinRequired !== false) {
       const pin = await openMaskedPrompt({ title: 'পাসকি PIN যাচাই', sub: 'প্রাইভেট কী এক্সপোর্ট করতে আপনার Passkey PIN দিন:', placeholder: 'PIN' });
       if (!pin || !(await C.verifyPasskeyPin(pin))) return showToast('ভুল PIN — এক্সপোর্ট বাতিল', true);
     }
-    downloadFile(`DropKey-Passkey-${inspectedPk.rpId}.json`, JSON.stringify(inspectedPk, null, 2), 'application/json');
+    downloadFile(`Spectra-Passkey-${inspectedPk.rpId}.json`, JSON.stringify(inspectedPk, null, 2), 'application/json');
     showToast('পাসকি JSON ডাউনলোড হয়েছে');
   });
   $('pk-del-one').addEventListener('click', async () => {
     if (!inspectedPk) return;
-    vault.deletedIds = vault.deletedIds || {}; vault.deletedIds[inspectedPk.id] = Date.now();
-    vault.passkeys = vault.passkeys.filter(x => x.id !== inspectedPk.id);
-    await persistVault();
+    if (!(await openConfirmModal({ title: 'পাসকি মুছবেন?', sub: 'এই পাসকিটি ৩০ দিনের জন্য রিসাইকেল বিনে থাকবে।', okLabel: 'মুছুন', danger: true }))) return;
+    const pkId = inspectedPk.id;
+    await persistVault((cur) => { C.moveToTrash(cur, 'passkey', pkId); });
     $('pk-detail-modal').hidden = true;
     renderVaultTab(); renderPasskeyTab();
-    showToast('পাসকি ডিলিট হয়েছে');
+    showToast('পাসকি রিসাইকেল বিনে পাঠানো হয়েছে 🗑️');
   });
 
   $('btn-clean-dups').addEventListener('click', async () => {
     const preview = H.findExactDuplicates(vault.logins || []);
     if (!preview.length) return;
-    if (!confirm(`${preview.length}টি ডুপ্লিকেট অ্যাকাউন্ট মার্জ করে ক্লিন করবেন? (সব 2FA/নোট/ফেভারিট অক্ষত থাকবে)`)) return;
+    if (!(await openConfirmModal({ title: 'ডুপ্লিকেট মার্জ', sub: `${preview.length}টি ডুপ্লিকেট অ্যাকাউন্ট মার্জ করে ক্লিন করবেন? (সব 2FA/নোট/ফেভারিট অক্ষত থাকবে)`, okLabel: 'মার্জ করুন' }))) return;
     const removed = H.mergeAndCleanDuplicates(vault);
     await persistVault();
     renderVaultTab(); renderHealthTab();
@@ -1511,6 +1536,7 @@
       $('edit-modal').hidden = true;
       $('account-modal').hidden = true;
       $('pk-detail-modal').hidden = true;
+      if ($('fix-wizard-modal')) $('fix-wizard-modal').hidden = true;
     } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && currentNav === 'vault') {
       e.preventDefault();
       $('vault-search').focus();
@@ -1518,15 +1544,164 @@
   });
 
 
+  // ===== 1-CLICK SECURITY FIX WIZARD =====
+  let wizQueue = [];
+  let wizIdx = 0;
+  let wizFixed = 0;
+
+  function renderFixWizardStep() {
+    const modal = $('fix-wizard-modal');
+    if (!modal || !wizQueue.length) {
+      if (modal) modal.hidden = true;
+      return;
+    }
+    const total = wizQueue.length;
+    if (wizIdx >= total) wizIdx = total - 1;
+    if (wizIdx < 0) wizIdx = 0;
+    const r = wizQueue[wizIdx];
+    const it = vault.logins.find(x => x.id === r.item.id) || r.item;
+    $('fw-step-lbl').textContent = `ধাপ ${wizIdx + 1} / ${total} • ফিক্সড: ${wizFixed}`;
+    $('fw-progress-bar').style.width = `${Math.round(((wizIdx + 1) / total) * 100)}%`;
+    $('fw-prev').disabled = wizIdx === 0;
+    $('fw-skip').hidden = wizIdx >= total - 1;
+    $('fw-done').hidden = wizIdx < total - 1;
+
+    const needsPwFix = r.reasons.some(x => x.type === 'leaked' || x.type === 'reused' || x.type === 'weak' || x.type === 'personal');
+    const suggestedPw = needsPwFix ? C.generatePassword({ length: 20, upper: true, lower: true, digits: true, symbols: true }) : '';
+    const badges = r.reasons.map(rs => `<div class="risk-line ${rs.type === 'leaked' ? 'crit' : ''}">• ${escapeHtml(rs.text)}</div>`).join('');
+
+    $('fw-body').innerHTML = `
+      <div class="drop-card" style="padding:11px 12px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+          ${siteIconHtml(it.url || it.name, it.name, it.user, it.id)}
+          <div class="item-info">
+            <div class="item-title">${escapeHtml(it.name || C.extractHost(it.url))}</div>
+            <div class="item-sub">${escapeHtml(it.user || '—')}</div>
+          </div>
+        </div>
+        <div class="risk-reasons">${badges}</div>
+      </div>
+      ${needsPwFix ? `
+        <div class="drop-card" style="padding:10px 12px;margin-bottom:8px;">
+          <div style="font-size:11.5px;font-weight:700;margin-bottom:6px;">🔐 প্রস্তাবিত শক্তিশালী পাসওয়ার্ড (২০ অক্ষর)</div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input id="fw-new-pw" class="input" type="text" value="${escapeHtml(suggestedPw)}" style="font-family:monospace;font-size:12px;">
+            <button id="fw-regen-pw" class="btn btn-sm btn-glass" title="নতুন তৈরি">🎲</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button id="fw-apply-pw" class="btn btn-sm btn-aqua" style="flex:1;">📋 কপি + ভল্টে আপডেট</button>
+            <button id="fw-open-chg" class="btn btn-sm btn-glass">🌐 পাসওয়ার্ড পেজ</button>
+          </div>
+        </div>
+      ` : ''}
+      ${(r.tfaUrl || r.passkeyUrl) ? `
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+          ${r.tfaUrl ? `<button id="fw-open-2fa" class="btn btn-sm btn-glass" style="flex:1;">🛡️ 2FA চালু করুন</button>` : ''}
+          ${r.passkeyUrl ? `<button id="fw-open-pk" class="btn btn-sm btn-glass" style="flex:1;">⚡ Passkey যোগ করুন</button>` : ''}
+        </div>
+      ` : ''}
+    `;
+    attachFaviconFallbacks($('fw-body'));
+
+    if ($('fw-regen-pw')) {
+      $('fw-regen-pw').onclick = () => {
+        $('fw-new-pw').value = C.generatePassword({ length: 20, upper: true, lower: true, digits: true, symbols: true });
+      };
+    }
+    if ($('fw-apply-pw')) {
+      $('fw-apply-pw').onclick = async () => {
+        const nextPw = ($('fw-new-pw')?.value || '').trim();
+        if (!nextPw) return;
+        await copyWithAutoClear(nextPw, 'নতুন পাসওয়ার্ড কপি হয়েছে');
+        await persistVault((cur) => {
+          const target = cur.logins.find(x => x.id === it.id);
+          if (target) {
+            target.history = target.history || [];
+            if (target.pass && target.pass !== nextPw) {
+              target.history.unshift({ pass: target.pass, changedAt: Date.now() });
+              target.history = target.history.slice(0, 5);
+            }
+            target.pass = nextPw;
+            target.leakCount = 0;
+            target.updatedAt = Date.now();
+            target.fieldTimestamps = { ...(target.fieldTimestamps || {}), pass: Date.now() };
+          }
+        });
+        wizFixed++;
+        showToast('নতুন পাসওয়ার্ড কপি ও ভল্টে সেভ হয়েছে ✅');
+        if (wizIdx < wizQueue.length - 1) { wizIdx++; renderFixWizardStep(); }
+        else { $('fix-wizard-modal').hidden = true; renderHealthTab(); renderVaultTab(); }
+      };
+    }
+    if ($('fw-open-chg')) {
+      $('fw-open-chg').onclick = () => {
+        chrome.runtime.sendMessage({ t: 'open_change_password', url: it.url || ('https://' + it.name) });
+      };
+    }
+    if ($('fw-open-2fa')) {
+      $('fw-open-2fa').onclick = () => { chrome.tabs.create({ url: r.tfaUrl }); };
+    }
+    if ($('fw-open-pk')) {
+      $('fw-open-pk').onclick = () => { chrome.tabs.create({ url: r.passkeyUrl }); };
+    }
+  }
+
+  if ($('btn-fix-wizard')) {
+    $('btn-fix-wizard').addEventListener('click', () => {
+      const rep = H.analyzeVault(vault, leakMap, authPro2faCache);
+      wizQueue = (rep.accountReports || []).slice();
+      if (!wizQueue.length) return showToast('কোনো নিরাপত্তা সমস্যা নেই ✅');
+      wizIdx = 0;
+      wizFixed = 0;
+      $('fix-wizard-modal').hidden = false;
+      renderFixWizardStep();
+    });
+  }
+  if ($('fw-close')) $('fw-close').addEventListener('click', () => { $('fix-wizard-modal').hidden = true; renderHealthTab(); renderVaultTab(); });
+  if ($('fw-prev')) $('fw-prev').addEventListener('click', () => { if (wizIdx > 0) { wizIdx--; renderFixWizardStep(); } });
+  if ($('fw-skip')) $('fw-skip').addEventListener('click', () => { if (wizIdx < wizQueue.length - 1) { wizIdx++; renderFixWizardStep(); } });
+  if ($('fw-done')) $('fw-done').addEventListener('click', () => { $('fix-wizard-modal').hidden = true; renderHealthTab(); renderVaultTab(); showToast(`সিকিউরিটি ফিক্স সম্পন্ন (${wizFixed}টি আপডেট) ✅`); });
+
+  function openConfirmModal({ title = 'নিশ্চিত করুন', sub = '', okLabel = 'নিশ্চিত করুন', danger = false }) {
+    return new Promise((resolve) => {
+      $('pwp-title').textContent = title;
+      $('pwp-sub').textContent = sub;
+      $('pwp-input').hidden = true;
+      $('pwp-confirm').hidden = true;
+      $('pwp-err').textContent = '';
+      $('pwp-ok').textContent = okLabel;
+      $('pwp-ok').classList.toggle('btn-danger', Boolean(danger));
+      $('pw-prompt-modal').hidden = false;
+
+      const cleanup = (val) => {
+        $('pw-prompt-modal').hidden = true;
+        $('pwp-input').hidden = false;
+        $('pwp-ok').textContent = 'নিশ্চিত করুন';
+        $('pwp-ok').classList.remove('btn-danger');
+        $('pwp-ok').onclick = null;
+        $('pwp-cancel').onclick = null;
+        $('pwp-close').onclick = null;
+        resolve(val);
+      };
+      $('pwp-ok').onclick = () => cleanup(true);
+      $('pwp-cancel').onclick = () => cleanup(false);
+      $('pwp-close').onclick = () => cleanup(false);
+    });
+  }
+  window.dkConfirm = openConfirmModal;
+
   function openMaskedPrompt({ title, sub, placeholder = 'পাসওয়ার্ড', requireConfirm = false, minLength = 1 }) {
     return new Promise((resolve) => {
       $('pwp-title').textContent = title || 'পাসওয়ার্ড দিন';
       $('pwp-sub').textContent = sub || '';
+      $('pwp-input').hidden = false;
       $('pwp-input').value = '';
       $('pwp-input').placeholder = placeholder;
       $('pwp-confirm').value = '';
       $('pwp-confirm').hidden = !requireConfirm;
       $('pwp-err').textContent = '';
+      $('pwp-ok').textContent = 'নিশ্চিত করুন';
+      $('pwp-ok').classList.remove('btn-danger');
       $('pw-prompt-modal').hidden = false;
       setTimeout(() => $('pwp-input').focus(), 40);
 
@@ -1566,6 +1741,7 @@
   $('mp-unlock-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-mp-unlock').click(); });
 
   $('btn-lock-vault').addEventListener('click', async () => {
+    if (authPro2faTimer) { clearInterval(authPro2faTimer); authPro2faTimer = null; }
     await C.lockVaultNow();
     session = null; vault = null;
     $('main-view').hidden = true;
@@ -1575,6 +1751,22 @@
   });
 
   $('btn-setup-mp').addEventListener('click', async () => {
+    const mpMeta = await C.getMasterMeta();
+    if (mpMeta && mpMeta.enabled) {
+      const curMp = await openMaskedPrompt({
+        title: 'বর্তমান মাস্টার পাসওয়ার্ড যাচাই',
+        sub: 'পরিবর্তন করার আগে আপনার বর্তমান মাস্টার পাসওয়ার্ড দিন:',
+        placeholder: 'বর্তমান মাস্টার পাসওয়ার্ড',
+        requireConfirm: false,
+        minLength: 1
+      });
+      if (!curMp) return;
+      try {
+        await C.unlockWithMasterPassword(curMp);
+      } catch (_) {
+        return showToast('বর্তমান মাস্টার পাসওয়ার্ড মেলেনি!', true);
+      }
+    }
     const mp = await openMaskedPrompt({
       title: 'মাস্টার পাসওয়ার্ড সেট করুন',
       sub: 'PBKDF2-310k দিয়ে ভল্ট লক হবে এবং কী শুধু RAM সেশনে থাকবে (কমপক্ষে ৮ অক্ষর):',
@@ -1591,6 +1783,23 @@
       showToast('মাস্টার পাসওয়ার্ড লক সক্রিয় হয়েছে!');
     } catch (err) { showToast(err.message || 'ব্যর্থ', true); }
   });
+
+  try {
+    chrome.storage?.onChanged?.addListener?.(async (changes, area) => {
+      if (area !== 'local' || !session) return;
+      if (changes[session.storageKey]) {
+        try {
+          vault = await C.loadVault(session.key, session.storageKey);
+          renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+          try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
+        } catch (_) {}
+      }
+      if (changes.dropkey_settings_v8?.newValue) {
+        settings = { ...settings, ...changes.dropkey_settings_v8.newValue };
+        renderVaultTab();
+      }
+    });
+  } catch (_) {}
 
   init();
 })();

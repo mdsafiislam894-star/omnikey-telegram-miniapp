@@ -5,7 +5,7 @@
 import { openModal, esc, toast, confirmDialog, inputDialog, qrSvg, copyText, download } from './ui.js';
 import {
   updateAccount, deleteAccount, restoreAccount, permanentlyDeleteFromTrash,
-  emptyTrash, normalizeBackupCodes, parseBackupCodesText,
+  emptyTrash, normalizeBackupCodes, parseBackupCodesText, replaceAccountSecretInPlace,
 } from './store.js';
 import { buildOtpauth, generateCode, isValidSecret, isHexSecret, cleanBase32 } from './otp.js';
 import { encodeMigration } from './migration.js';
@@ -71,11 +71,14 @@ export function openRecoveryCodes(ctx, id) {
         <div class="row" style="margin:9px 0">
           <button class="btn sm" id="rcCopyAll">${ic('copy', 'sm')} সব বাকি কপি (${remaining})</button>
           <button class="btn sm" id="rcDownload">${ic('download', 'sm')} .txt সেভ</button>
-        </div>` : `<p class="hint" style="text-align:center;padding:10px 0">কোনো রিকভারি কোড নেই। নিচে যেকোনোভাবে পেস্ট করুন — NEXUS PRIME নিজেই সুন্দর করে সাজিয়ে নেবে।</p>`}
+        </div>` : `<p class="hint" style="text-align:center;padding:10px 0">কোনো রিকভারি কোড নেই। নিচে যেকোনোভাবে পেস্ট করুন — Spectra নিজেই সুন্দর করে সাজিয়ে নেবে।</p>`}
 
       <div class="af-card" style="margin-top:8px">
-        <div class="mini-label" style="margin-bottom:5px">${allDone ? 'নতুন রিকভারি কোড সেভ করুন (আগেরগুলো অটো-মুছে যাবে)' : 'রিকভারি কোড পেস্ট করুন (যেকোনো ফরম্যাটে)'}</div>
-        <textarea id="rcAddTxt" rows="3" placeholder="যেভাবে খুশি পেস্ট করুন — স্পেস, কমা, নম্বর বা নতুন লাইন; NEXUS PRIME নিজেই সাজিয়ে নেবে…"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px">
+          <div class="mini-label" style="margin:0">${allDone ? 'নতুন রিকভারি কোড সেভ করুন (আগেরগুলো অটো-মুছে যাবে)' : 'রিকভারি কোড পেস্ট করুন বা পেজ থেকে ক্যাপচার করুন'}</div>
+          ${globalThis.chrome?.scripting?.executeScript ? `<button type="button" class="btn sm" id="rcCapturePageBtn" style="padding:3px 8px;font-size:10.5px">📥 পেজ থেকে ক্যাপচার</button>` : ''}
+        </div>
+        <textarea id="rcAddTxt" rows="3" placeholder="যেভাবে খুশি পেস্ট করুন — স্পেস, কমা, নম্বর বা নতুন লাইন; Spectra নিজেই সাজিয়ে নেবে…"></textarea>
         <div class="row" style="margin-top:7px">
           ${total ? `<button type="button" class="btn sm primary" id="rcReplaceBtn">${ic('refresh', 'sm')} আগের মুছে নতুন সেভ</button>` : ''}
           <button type="button" class="btn sm ${total ? '' : 'primary'}" id="rcAddBtn">+ ${total ? 'আরো যোগ' : 'সাজিয়ে সেভ করুন'}</button>
@@ -160,10 +163,37 @@ export function openRecoveryCodes(ctx, id) {
     const dl = m.el.querySelector('#rcDownload');
     if (dl) dl.onclick = () => {
       const safeName = (a.issuer || a.name || 'account').replace(/[^a-z0-9_-]+/gi, '-').toLowerCase();
-      const body = `# NEXUS PRIME Recovery Codes — ${a.issuer || ''} ${a.name || ''}\n` +
+      const body = `# Spectra Recovery Codes — ${a.issuer || ''} ${a.name || ''}\n` +
         codes.map((c, i) => `${i + 1}. ${c.code}${c.used ? '  [USED]' : ''}`).join('\n') + '\n';
-      download(`nexus-prime-recovery-${safeName}.txt`, body, 'text/plain;charset=utf-8');
+      download(`spectra-recovery-${safeName}.txt`, body, 'text/plain;charset=utf-8');
       toast('রিকভারি কোড ডাউনলোড হয়েছে ✓');
+    };
+
+    const capBtn = m.el.querySelector('#rcCapturePageBtn');
+    if (capBtn) capBtn.onclick = async () => {
+      try {
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab?.id || /^(chrome|edge|about|chrome-extension):/i.test(tab.url || '')) {
+          return toast('এই পেজ থেকে কোড ক্যাপচার করা যাবে না');
+        }
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => {
+            const scopes = Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"], pre, code, table, ul, ol, [class*="backup" i], [class*="recovery" i], main'));
+            const texts = scopes.map((el) => (el.innerText || '').trim()).filter((t) => t.length >= 12 && t.length <= 6000);
+            if (!texts.length) texts.push((document.body?.innerText || '').slice(0, 6000));
+            return texts.join('\n');
+          },
+        });
+        const rawText = results?.[0]?.result || '';
+        const found = parseBackupCodesText(rawText).filter((c) => /\d/.test(c.code) && c.code.length >= 6 && c.code.length <= 24);
+        if (!found.length) return toast('বর্তমান পেজে কোনো রিকভারি কোড পাওয়া যায়নি');
+        const box = m.el.querySelector('#rcAddTxt');
+        if (box) box.value = found.map((c) => c.code).join('\n');
+        toast(`📥 পেজ থেকে ${found.length}টি রিকভারি কোড ক্যাপচার হয়েছে — সেভ চাপুন ✓`);
+      } catch {
+        toast('পেজ থেকে কোড পড়া যায়নি');
+      }
     };
 
     const replaceBtn = m.el.querySelector('#rcReplaceBtn');
@@ -315,6 +345,20 @@ export function openEdit(ctx, id) {
         <input id="pin" value="${esc(a.pin || '')}" placeholder="ঐচ্ছিক" autocomplete="off">
       </div>
     </details>
+    ${Array.isArray(a.secretHistory) && a.secretHistory.length ? `
+    <details class="glass-details" style="margin-top:8px">
+      <summary>${ic('refresh', 'sm')} পুরোনো 2FA Secret হিস্ট্রি ও রোলব্যাক (${a.secretHistory.length})</summary>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+        ${a.secretHistory.map((h, idx) => `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:10px;border:1px solid var(--border);font-size:11.5px">
+            <div style="min-width:0">
+              <div style="font-family:monospace;font-weight:700">${esc(String(h.secret || '').slice(0, 4))}••••${esc(String(h.secret || '').slice(-4))}</div>
+              <small style="opacity:.75">${h.replacedAt ? new Date(h.replacedAt).toLocaleString('bn-BD') : 'আগের ভার্সন'}</small>
+            </div>
+            <button type="button" class="btn sm" data-rbhist="${idx}">↩️ রোলব্যাক</button>
+          </div>`).join('')}
+      </div>
+    </details>` : ''}
     <div class="row" style="margin-top:12px">
       <button class="btn" id="cancel">বাতিল</button>
       <button class="btn primary" id="save">সেভ</button>
@@ -337,6 +381,22 @@ export function openEdit(ctx, id) {
     m.close();
     toast(a.pinned ? 'পিন করা হয়েছে ⭐' : 'আনপিন করা হয়েছে');
   };
+
+  m.el.querySelectorAll('[data-rbhist]').forEach((rb) => (rb.onclick = async () => {
+    const histItem = (a.secretHistory || [])[+rb.dataset.rbhist];
+    if (!histItem?.secret) return;
+    if (!(await confirmDialog('আগের 2FA Secret-এ ফিরবেন?', 'বর্তমান Secret-টি হিস্ট্রিতে রেখে আগের Secret-টি চালু করা হবে।', 'রোলব্যাক করুন'))) return;
+    replaceAccountSecretInPlace(ctx.vault, id, {
+      secret: histItem.secret,
+      type: histItem.type || a.type,
+      digits: histItem.digits || a.digits,
+      algorithm: histItem.algorithm || a.algorithm,
+      period: histItem.period || a.period,
+    });
+    ctx.commit();
+    m.close();
+    toast('↩️ আগের 2FA Secret সফলভাবে ফিরিয়ে আনা হয়েছে!');
+  }));
 
   m.el.querySelector('#qQr').onclick = () => { m.close(); openQr(ctx, id); };
 

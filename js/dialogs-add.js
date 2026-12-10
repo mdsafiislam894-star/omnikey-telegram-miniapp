@@ -2,10 +2,10 @@
 // Capture Active Tab QR, Image QR, Camera QR, Google Auth Import, Universal Smart Paste (otpauth://, migration://, OR raw secret like I667I52CRMHNIRUU),
 // and All-in-One Manual Add with Brand Presets, Live OTP Preview, Recovery Codes & Custom Domain Binding.
 
-import { openModal, esc, toast, formatCode } from './ui.js';
+import { openModal, esc, toast, formatCode, copyText } from './ui.js';
 import { parseOtpauth, isValidSecret, generateCode, secondsLeft, isHexSecret, cleanBase32 } from './otp.js';
 import { decodeMigration, isMigrationUri } from './migration.js';
-import { addAccounts, sameSecret, parseBackupCodesText } from './store.js';
+import { addAccounts, sameSecret, parseBackupCodesText, findExistingAccountMatch, replaceAccountSecretInPlace } from './store.js';
 import { captureTabQr, startCamera, scanImageFile } from './scanner-ext.js';
 import { ic } from './icons.js';
 
@@ -53,8 +53,71 @@ export function parseTextAccounts(text) {
   throw new Error('বৈধ otpauth লিংক, Google export QR অথবা Base32/Hex Secret Key দিন');
 }
 
-export function handleText(ctx, text) {
+async function offerSmartReplaceIfMatched(ctx, incoming, onDone = null) {
+  if (ctx.vault.accounts.some((x) => sameSecret(x, incoming))) {
+    toast('এই অ্যাকাউন্ট আগেই যোগ করা আছে');
+    return true;
+  }
+  const existing = findExistingAccountMatch(ctx.vault, incoming);
+  if (!existing) return false;
+
+  let oldCode = '······';
+  let newCode = '······';
+  try { oldCode = await generateCode(existing, Date.now()); } catch {}
+  try { newCode = await generateCode(incoming, Date.now()); } catch {}
+  const backupCnt = Array.isArray(existing.backupCodes) ? existing.backupCodes.length : 0;
+  const label = existing.issuer ? `${existing.issuer}${existing.name ? ` · ${existing.name}` : ''}` : (existing.name || 'Account');
+
+  const m = openModal(`
+    <h3>${ic('refresh')} আগের 2FA আপডেট করবেন?</h3>
+    <p class="hint">একই অ্যাকাউন্ট (<b>${esc(label)}</b>) আগে থেকেই ভল্টে আছে${backupCnt ? ` — যেখানে <b>${backupCnt}টি রিকভারি কোড</b> ও সব সেটিংস সেভ করা আছে` : ''}।</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
+      <div class="stat-card" style="text-align:center"><small>আগের কোড</small><b style="font-family:monospace;font-size:17px">${esc(formatCode(oldCode))}</b></div>
+      <div class="stat-card" style="text-align:center;border-color:var(--accent)"><small>নতুন কোড</small><b style="font-family:monospace;font-size:17px;color:var(--accent)">${esc(formatCode(newCode))}</b></div>
+    </div>
+    <button type="button" class="btn primary block" id="srReplace">✅ কনফার্ম — শুধু 2FA আপডেট করুন</button>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="btn sm" id="srPending">⏳ পেন্ডিং রাখুন</button>
+      <button type="button" class="btn sm" id="srSeparate">➕ আলাদা যোগ করুন</button>
+    </div>`);
+
+  m.el.querySelector('#srReplace').onclick = () => {
+    replaceAccountSecretInPlace(ctx.vault, existing.id, incoming);
+    ctx.commit();
+    m.close();
+    if (newCode !== '······') copyText(newCode, true).catch(() => {});
+    toast(backupCnt
+      ? `✅ 2FA আপডেট হয়েছে — ${backupCnt}টি রিকভারি কোড ও সব তথ্য অক্ষুণ্ণ!`
+      : '✅ আগের সব তথ্য অক্ষুণ্ণ রেখে শুধু 2FA আপডেট হয়েছে!');
+    onDone?.('replaced');
+  };
+  m.el.querySelector('#srPending').onclick = async () => {
+    try {
+      const [tab] = await chrome.tabs?.query?.({ active: true, currentWindow: true }) || [];
+      const host = tab?.url && /^https?:/i.test(tab.url) ? new URL(tab.url).hostname.replace(/^www\./, '').toLowerCase() : '';
+      await chrome.runtime?.sendMessage?.({ type: 'STAGE_PENDING_2FA_ROTATION', targetId: existing.id, newAccount: incoming, hostname: host });
+    } catch {}
+    if (newCode !== '······') copyText(newCode, true).catch(() => {});
+    m.close();
+    toast(`🔄 নতুন কোড ${newCode} কপি হয়েছে — পেজে Verify করলেই অটো সেভ হবে!`);
+    onDone?.('pending');
+  };
+  m.el.querySelector('#srSeparate').onclick = () => {
+    addAccounts(ctx.vault, [incoming]);
+    ctx.commit();
+    m.close();
+    toast('আলাদা নতুন কার্ড হিসেবে যোগ হয়েছে ✓');
+    onDone?.('added');
+  };
+  return true;
+}
+
+export async function handleText(ctx, text) {
   const list = parseTextAccounts(text);
+  if (list.length === 1 && !list[0]._rawOnly) {
+    const handled = await offerSmartReplaceIfMatched(ctx, list[0]);
+    if (handled) return 1;
+  }
   const { added, skipped } = addAccounts(ctx.vault, list);
   ctx.commit();
   toast(`${added}টি যোগ হয়েছে` + (skipped ? `, ${skipped}টি আগে থেকেই ছিল` : ''));
@@ -67,9 +130,13 @@ export function openImportPreview(ctx, accounts, sourceLabel = 'ইমপোর�
     return openManual(ctx, { secret: accounts[0].secret });
   }
   if (accounts.length === 1) {
-    const { added } = addAccounts(ctx.vault, accounts);
-    ctx.commit();
-    return toast(added ? '১টি অ্যাকাউন্ট যোগ হয়েছে ✅' : 'এই অ্যাকাউন্ট আগেই যোগ করা আছে');
+    offerSmartReplaceIfMatched(ctx, accounts[0]).then((handled) => {
+      if (handled) return;
+      const { added } = addAccounts(ctx.vault, accounts);
+      ctx.commit();
+      toast(added ? '১টি অ্যাকাউন্ট যোগ হয়েছে ✅' : 'এই অ্যাকাউন্ট আগেই যোগ করা আছে');
+    });
+    return;
   }
   const items = accounts.map((a, idx) => ({ a, idx, dup: ctx.vault.accounts.some((x) => sameSecret(x, a)) }));
   const m = openModal(`
@@ -307,15 +374,16 @@ export function openManual(ctx, prefill = {}) {
     q('name').focus();
   }));
 
-  ['secret', 'type', 'digits', 'algorithm', 'period', 'pin', 'counter'].forEach((id) => {
-    q(id).addEventListener('input', () => { syncTypeFields(); updateLivePreview(); });
-    q(id).addEventListener('change', () => { syncTypeFields(); updateLivePreview(); });
+  q('type').addEventListener('change', () => { syncTypeFields(); updateLivePreview(); });
+  ['secret', 'digits', 'algorithm', 'period', 'pin', 'counter'].forEach((id) => {
+    q(id).addEventListener('input', updateLivePreview);
+    q(id).addEventListener('change', updateLivePreview);
   });
   previewTimer = setInterval(updateLivePreview, 1000);
   syncTypeFields();
   updateLivePreview();
 
-  q('ok').onclick = () => {
+  q('ok').onclick = async () => {
     const type = g('type');
     const rawSec = g('secret');
     if (!isValidSecret(rawSec, type)) return toast('Secret key সঠিক নয়');
@@ -324,7 +392,7 @@ export function openManual(ctx, prefill = {}) {
     const group = g('group');
     if (group && !ctx.vault.groups.includes(group)) ctx.vault.groups.push(group);
     const backupCodes = parseBackupCodesText(g('backups'));
-    const { added, skipped } = addAccounts(ctx.vault, [{
+    const incoming = {
       issuer: g('issuer'),
       name: g('name'),
       secret,
@@ -337,7 +405,10 @@ export function openManual(ctx, prefill = {}) {
       digits: type === 'steam' ? 5 : (+g('digits') || 6),
       algorithm: g('algorithm') || 'SHA1',
       period: +g('period') || (type === 'motp' ? 10 : 30),
-    }]);
+    };
+    const handled = await offerSmartReplaceIfMatched(ctx, incoming, () => m.close());
+    if (handled) return;
+    const { added, skipped } = addAccounts(ctx.vault, [incoming]);
     if (!added) {
       return toast(skipped ? 'এই অ্যাকাউন্টটি আগে থেকেই সেভ আছে' : 'অ্যাকাউন্ট যোগ করা যায়নি');
     }

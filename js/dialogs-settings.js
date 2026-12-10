@@ -3,7 +3,7 @@ import { openModal, esc, toast, confirmDialog, download, copyText, GOOGLE_G_SVG 
 import * as drive from './drive-ext.js';
 import * as sync from './sync.js';
 import { encryptJson, decryptJson } from './crypto.js';
-import { mergeVaults } from './store.js';
+import { mergeVaults, findDuplicateAccountPairs, applyDuplicateAccountMerge } from './store.js';
 import { buildOtpauth } from './otp.js';
 import { openGroupManager, openTrash, openMigrationExport } from './dialogs-manage.js';
 import { buildUnifiedPayload, exportUnifiedBundleEnvelope, decryptUnifiedBundleEnvelope, restoreUnifiedBundle } from './unified-backup.js';
@@ -45,6 +45,7 @@ export async function openMenu(ctx) {
     <button class="menu-item" data-a="passgen"><span class="ico">${ic('key')}</span><span>স্মার্ট পাসওয়ার্ড জেনারেটর<small>শক্তিশালী পাসওয়ার্ড তৈরি ও ১-ক্লিকে ফর্মে বসান</small></span></button>
     <button class="menu-item" data-a="audit"><span class="ico">${ic('shieldCheck')}</span><span>নিরাপত্তা অডিট<small>PIN, ব্যাকআপ, ডুপ্লিকেট — এক নজরে</small></span></button>
     <button class="menu-item" data-a="docs"><span class="ico">${ic('image')}</span><span>ছবি ও স্বাক্ষর<small>একবার সেভ, সব ফর্মে ঠিক সাইজে</small></span></button>
+    <button class="menu-item" data-a="tgSync"><span class="ico">${ic('cloud')}</span><span>Telegram অ্যালার্ট ও এনক্রিপ্টেড ব্যাকআপ<small>নতুন 2FA/Passkey অ্যালার্ট ও ১-ক্লিকে টেলিগ্রামে ব্যাকআপ</small></span></button>
     <button class="menu-item" data-a="security"><span class="ico">${ic('lock')}</span><span>সিকিউরিটি ও সেটিংস</span></button>
     ${ctx.settings.pinHash ? `<button class="menu-item" data-a="lockNow"><span class="ico">${ic('shieldCheck')}</span><span>এখনই লক করুন</span></button>` : ''}
     <input type="file" id="file" accept=".json,.omnikey,application/json" class="hidden">`);
@@ -79,6 +80,7 @@ export async function openMenu(ctx) {
       passgen: () => ctx.openPassGen(),
       audit: () => ctx.openAudit(),
       docs: () => ctx.openDocs(),
+      tgSync: () => openTelegramSyncModal(ctx),
       security: () => openSecurity(ctx),
       lockNow: () => ctx.lockNow(),
     })[a]?.();
@@ -90,8 +92,6 @@ export async function openSync(ctx) {
   const hasPass = !!sync.getPassphrase();
   const meta = sync.getSyncMeta();
   const redirectUri = drive.getRedirectUri();
-  const jsOrigin = (() => { try { return new URL(redirectUri).origin; } catch { return location.origin; } })();
-  const isTgEnv = Boolean(window.__omnikeyTg);
   const permActive = await drive.hasOAuthRefreshToken().catch(() => false);
   const savedSecret = await drive.loadOAuthClientSecret().catch(() => '');
   const health = await drive.getTokenHealth().catch(() => ({ hasRefreshToken: permActive, hasValidToken: false, remainingMin: 0 }));
@@ -112,64 +112,44 @@ export async function openSync(ctx) {
     </details>` : '';
 
   const permBox = `
-    <details class="glass-details" ${(!user || !permActive) ? 'open' : ''} style="margin-top:8px">
-      <summary>${ic('lock')} ${permActive ? 'পার্মানেন্ট লগইন সক্রিয় ✅' : 'পার্মানেন্ট লগইন ও Redirect গাইড'}</summary>
-      <p class="hint" style="margin-top:6px">Extension ও Telegram অ্যাপ একসাথে সিঙ্ক করতে আপনার <b>Google Cloud Console → Credentials → Web Client</b>-এ নিচের <b>২টি URL</b> যোগ করে সেভ করুন:</p>
-      <div style="font-size:11px;margin-top:5px"><b>১. Authorized JavaScript origin:</b></div>
-      <div class="secret" style="font-size:11px;margin:4px 0">${esc(jsOrigin)}</div>
-      <button class="btn sm" id="copyOrigin">${ic('copy','sm')} Origin কপি</button>
-      <div style="font-size:11px;margin-top:7px"><b>২. Authorized Redirect URI:</b></div>
-      <div class="secret" id="rUri" style="font-size:11px;margin:4px 0">${esc(redirectUri)}</div>
-      <div class="row" style="margin:4px 0 8px">
-        <button class="btn sm" id="copyUri">${ic('copy','sm')} Redirect URI কপি</button>
-        ${isTgEnv ? `<button class="btn sm" id="openExtBrowser">🌐 ব্রাউজারে খুলুন</button>` : ''}
-      </div>
-      <p class="hint" style="margin-top:4px">পার্মানেন্ট অফলাইন রিফ্রেশ টোকেনের জন্য Web Client-এর <b>Client secret</b> নিচে সেভ করে লগইন করুন:</p>
+    <details class="glass-details" ${!permActive ? 'open' : ''} style="margin-top:8px">
+      <summary>${ic('lock')} ${permActive ? 'পার্মানেন্ট লগইন সক্রিয় ✅' : 'পার্মানেন্ট লগইন সেটআপ (PC রিস্টার্ট / Gmail রিমুভেও থাকবে)'}</summary>
+      <p class="hint" style="margin-top:6px">Google Cloud Console → Credentials → আপনার Web Client ID থেকে <b>Client secret</b> একবার এখানে সেভ করে Google দিয়ে লগইন করলেই আজীবন অফলাইন রিফ্রেশ টোকেন চালু থাকবে।</p>
       <div class="row" style="margin-top:6px">
         <input id="oauthSec" type="password" value="${esc(savedSecret)}" placeholder="GOCSPX-...">
         <button class="btn sm primary" id="saveSec" style="flex:none">সেভ</button>
       </div>
+      <div class="secret" id="rUri" style="font-size:11px;margin:8px 0 6px">${esc(redirectUri)}</div>
+      <button class="btn sm" id="copyUri">${ic('copy','sm')} Redirect URI কপি</button>
     </details>`;
 
-  const m = openModal(user ? `
+  const m = openModal(user && hasPass ? `
     <h3>${ic('cloud')} Google ব্যাকআপ ও সিঙ্ক</h3>
     <div class="user-card">
       ${user.picture ? `<img class="user-pic lg" src="${esc(user.picture)}" alt="">` : ''}
       <div class="info"><div class="issuer">${esc(user.name || user.email)}</div><div class="name">${esc(user.email)}</div></div>
-      <span class="status-pill">${!hasPass ? 'পাসফ্রেজ বাকি' : (permActive ? 'পার্মানেন্ট ✅' : (health.hasValidToken ? 'সিঙ্ক চালু' : 'রিফ্রেশ দরকার'))}</span>
+      <span class="status-pill">${permActive ? 'পার্মানেন্ট ✅' : 'সিঙ্ক চালু'}</span>
     </div>
-    ${hasPass ? `
-      <p class="hint">সর্বশেষ সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
-      ${permActive ? 'অফলাইন রিফ্রেশ টোকেন চালু আছে — Extension ও Telegram অ্যাপে সব অটো-সিঙ্ক থাকবে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
-      ${healthHtml}
-      <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই সব সিঙ্ক করুন</button>
-      ${(!health.hasValidToken && !permActive) ? `<button class="btn block" id="reauth">${ic('key','sm')} 🔄 Google টোকেন নবায়ন করুন</button>` : ''}
-      ${!permActive ? `<button class="btn block" id="reconn">${ic('key','sm')} পার্মানেন্ট টোকেন অ্যাক্টিভেট করুন</button>` : ''}
-      <button class="btn block" id="pass">${ic('key','sm')} পাসফ্রেজ পরিবর্তন</button>
-    ` : `
-      <p class="hint">আপনার Google অ্যাকাউন্ট কানেক্ট আছে ✅ — এখন এনক্রিপশন পাসফ্রেজ দিলেই অটো-সিঙ্ক চালু হবে।</p>
-      <button class="btn primary block" id="enterPass">${ic('key','sm')} ব্যাকআপ পাসফ্রেজ দিন / সেট করুন</button>
-    `}
+    <p class="hint">সর্বশেষ সিঙ্ক: <b>${meta.lastSync ? new Date(meta.lastSync).toLocaleString('bn-BD') : '—'}</b><br>
+    ${permActive ? 'অফলাইন রিফ্রেশ টোকেন চালু আছে — ব্রাউজার বন্ধ, PC রিস্টার্ট বা Gmail রিমুভ করলেও লগইন ও অটো-সিঙ্ক চলতে থাকবে।' : 'পার্মানেন্ট লগইন চালু করতে নিচে Client secret সেভ করে একবার পুনরায় কানেক্ট করুন।'}</p>
+    ${healthHtml}
+    <button class="btn primary block" id="now">${ic('refresh','sm')} এখনই সব সিঙ্ক করুন</button>
+    ${!permActive ? `<button class="btn block" id="reconn">${ic('key','sm')} পার্মানেন্ট টোকেন অ্যাক্টিভেট করুন</button>` : ''}
+    <button class="btn block" id="pass">${ic('key','sm')} পাসফ্রেজ পরিবর্তন</button>
     ${activityHtml}
     ${permBox}
     <button class="btn danger block" id="out" style="margin-top:8px">সাইন-আউট</button>` : `
     <h3>${ic('cloud')} Google দিয়ে সবকিছু সিঙ্ক</h3>
-    <p class="hint">একবার <b>Continue with Google</b> চাপলে Extension ও Telegram অ্যাপের মধ্যে আপনার <b>2FA কোড, Vault পাসওয়ার্ড, Auto Fill ও Mail</b> সবকিছু অটো-সিঙ্ক হয়ে যাবে।</p>
+    <p class="hint">একবার <b>Continue with Google</b> চাপলে আপনার <b>2FA কোড, Vault পাসওয়ার্ড, Auto Fill ও Mail</b> সবকিছু অটো-ব্যাকআপ এবং রিস্টোর হয়ে যাবে।</p>
     <button class="btn google-btn block" id="in">${GOOGLE_G_SVG}<span>Continue with Google</span></button>
     ${permBox}`);
 
   const q = (s) => m.el.querySelector(s);
-  if (q('#copyOrigin')) q('#copyOrigin').onclick = async () => { await copyText(jsOrigin); toast('Origin কপি হয়েছে ✓'); };
   if (q('#copyUri')) q('#copyUri').onclick = async () => { await copyText(redirectUri); toast('Redirect URI কপি হয়েছে ✓'); };
-  if (q('#openExtBrowser')) q('#openExtBrowser').onclick = () => { window.__omnikeyTg?.openExternal?.(redirectUri); toast('সিস্টেম ব্রাউজারে খোলা হচ্ছে'); };
   if (q('#saveSec')) q('#saveSec').onclick = async () => {
     const val = q('#oauthSec').value.trim();
     await drive.saveOAuthClientSecret(val);
     toast(val ? 'Client Secret এনক্রিপ্ট করে সেভ হয়েছে ✓ এখন Google দিয়ে লগইন করুন' : 'Client Secret মুছে ফেলা হয়েছে');
-  };
-  if (q('#enterPass')) q('#enterPass').onclick = async () => { m.close(); await afterSignIn(ctx); };
-  if (q('#reauth')) q('#reauth').onclick = async () => {
-    try { await drive.signIn(true); m.close(); await ctx.doSync(true); toast('Google টোকেন নবায়ন হয়েছে ✅'); } catch (e) { toast(e.message); }
   };
   if (q('#reconn')) q('#reconn').onclick = async () => {
     const val = q('#oauthSec')?.value?.trim();
@@ -181,10 +161,10 @@ export async function openSync(ctx) {
       m.close();
       await ctx.doSync(true);
       if (permNow) {
-        toast('পার্মানেন্ট টোকেন অ্যাক্টিভেট হয়েছে 🔒✅');
+        toast('পার্মানেন্ট লগইন চালু হয়ে গেছে 🔒✅');
         await openSync(ctx);
       } else {
-        toast('⚠️ Google নতুন Refresh Token দেয়নি — Google Security থেকে অ্যাপ রিমুভ করে আবার চেষ্টা করুন');
+        toast('⚠️ Google নতুন Refresh Token দেয়নি — Google Account Permissions থেকে অ্যাপ রিমুভ করে আবার চেষ্টা করুন');
       }
     } catch (e) { toast(e.message); }
   };
@@ -193,14 +173,11 @@ export async function openSync(ctx) {
     if (val) await drive.saveOAuthClientSecret(val);
     try { await drive.signIn(true); m.close(); await afterSignIn(ctx); } catch (e) { toast(e.message); }
   };
-  if (q('#now')) q('#now').onclick = async () => {
-    m.close();
-    await ctx.doSync(true);
-  };
+  if (q('#now')) q('#now').onclick = async () => { m.close(); await ctx.doSync(true); };
   if (q('#pass')) q('#pass').onclick = () => { m.close(); askPassphrase(ctx, 'change'); };
   if (q('#out')) q('#out').onclick = async () => {
     m.close();
-    if (await confirmDialog('সাইন-আউট?', 'এই অ্যাপের কোডগুলো থাকবে, শুধু Google অটো-ব্যাকআপ বন্ধ হবে।', 'সাইন-আউট')) {
+    if (await confirmDialog('সাইন-আউট?', 'এই এক্সটেনশনের কোডগুলো থাকবে, শুধু অটো-ব্যাকআপ বন্ধ হবে।', 'সাইন-আউট')) {
       drive.signOut(); sync.clearPassphrase(); ctx.refreshSyncDot(); toast('সাইন-আউট হয়েছে');
     }
   };
@@ -235,6 +212,7 @@ export function askPassphrase(ctx, mode) {
       if (mode === 'change') {
         const { encryptJson: enc } = await import('./crypto.js');
         await drive.uploadBackup(await enc(ctx.vault, p1));
+        await sync.syncUnifiedNow(ctx, { prevPassphrase: prev, forceUpload: true, skipPull: true }).catch(() => {});
         toast('পাসফ্রেজ বদলেছে ✅');
       } else {
         await ctx.doSync(true);
@@ -307,15 +285,9 @@ function restoreFile(ctx, file) {
 }
 
 async function openDuplicateMerger(ctx) {
-  // Scan AuthPro 2FA duplicates (same clean secret OR same issuer+name)
-  const seenSecret = new Map();
-  const authDups = [];
-  for (const a of ctx.vault.accounts) {
-    const key = String(a.secret || '').replace(/\s+/g, '').toUpperCase() || `${(a.issuer || '').toLowerCase()}|${(a.name || '').toLowerCase()}`;
-    if (seenSecret.has(key)) authDups.push({ keep: seenSecret.get(key), drop: a });
-    else seenSecret.set(key, a);
-  }
-  let dkInfo = { session: null, vault: null, dups: [] };
+  // Detect both identical-secret 2FA duplicates AND same-(service, account) rotated duplicates (e.g. after 2FA replacement)
+  const authDups = findDuplicateAccountPairs(ctx.vault);
+  let dkInfo = { session: null, vault: null, dups: [], pkDups: [] };
   try {
     if (!globalThis.DropKeyCrypto) await import('../dropkey/crypto.js');
     const C = globalThis.DropKeyCrypto;
@@ -330,37 +302,63 @@ async function openDuplicateMerger(ctx) {
         if (map.has(k)) dups.push({ keep: map.get(k), drop: l });
         else map.set(k, l);
       }
-      dkInfo = { session: sess, vault: v, dups };
+      // Also detect duplicate / orphaned older Passkeys for the same (baseDomain, userName)
+      const pkMap = new Map();
+      const pkDups = [];
+      const sortedPks = (v.passkeys || []).slice().sort((a, b) => (b.lastUsedAt || b.createdAt || 0) - (a.lastUsedAt || a.createdAt || 0));
+      for (const p of sortedPks) {
+        const baseRp = C.getBaseDomain(String(p.rpId || '').toLowerCase().replace(/\.$/, '')) || String(p.rpId || '').toLowerCase();
+        const u = String(p.userName || p.userHandle || '').trim().toLowerCase();
+        if (!baseRp || !u) continue;
+        const pkKey = `${baseRp}|${u}`;
+        if (pkMap.has(pkKey)) pkDups.push({ keep: pkMap.get(pkKey), drop: p });
+        else pkMap.set(pkKey, p);
+      }
+      dkInfo = { session: sess, vault: v, dups, pkDups };
     }
   } catch {}
 
-  const total = authDups.length + dkInfo.dups.length;
+  const total = authDups.length + dkInfo.dups.length + dkInfo.pkDups.length;
   const m = openModal(`
-    <h3>${ic('swap')} ডুপ্লিকেট লগইন ও 2FA মার্জার</h3>
-    <div class="stat-grid" style="grid-template-columns:1fr 1fr">
+    <h3>${ic('swap')} ডুপ্লিকেট লগইন, Passkey ও 2FA মার্জার</h3>
+    <div class="stat-grid" style="grid-template-columns:1fr 1fr 1fr">
       <div class="stat-card"><b>${authDups.length}</b><span>ডুপ্লিকেট 2FA</span></div>
       <div class="stat-card"><b>${dkInfo.dups.length}</b><span>ডুপ্লিকেট লগইন</span></div>
+      <div class="stat-card"><b>${dkInfo.pkDups.length}</b><span>ডুপ্লিকেট Passkey</span></div>
     </div>
-    <p class="hint" style="margin-top:8px">${total ? 'নতুন পাসওয়ার্ড/ডোমেইন সংরক্ষণ করে অতিরিক্ত ডুপ্লিকেট কপি পরিষ্কার করা হবে।' : 'কোনো ডুপ্লিকেট পাওয়া যায়নি — আপনার ভল্ট একদম পরিষ্কার ✅'}</p>
+    <p class="hint" style="margin-top:8px">${total ? 'নতুন 2FA কোড/পাসওয়ার্ড/Passkey রেখে আগের রিকভারি কোড, ডোমেইন ও সব তথ্য অক্ষুণ্ণ রেখে ডুপ্লিকেট পরিষ্কার করা হবে।' : 'কোনো ডুপ্লিকেট পাওয়া যায়নি — আপনার ভল্ট একদম পরিষ্কার ✅'}</p>
     ${total ? `<button class="btn primary block" id="mergeNow">🔀 সব ডুপ্লিকেট (${total}টি) মার্জ করুন</button>` : ''}`);
   const btn = m.el.querySelector('#mergeNow');
   if (btn) btn.onclick = async () => {
     if (authDups.length) {
-      const dropIds = new Set(authDups.map((d) => d.drop.id));
-      for (const { keep, drop } of authDups) {
-        const dSet = new Set(`${keep.domains || ''},${drop.domains || ''}`.split(/[\s,;]+/).map((s) => s.trim()).filter(Boolean));
-        keep.domains = Array.from(dSet).join(', ');
-      }
-      ctx.vault.accounts = ctx.vault.accounts.filter((a) => !dropIds.has(a.id));
+      applyDuplicateAccountMerge(ctx.vault, authDups);
       ctx.commit();
     }
-    if (dkInfo.dups.length && dkInfo.session && globalThis.DropKeyCrypto) {
-      const dropIds = new Set(dkInfo.dups.map((d) => d.drop.id));
-      for (const { keep, drop } of dkInfo.dups) {
-        if (Number(drop.updatedAt || 0) > Number(keep.updatedAt || 0) && drop.pass) keep.pass = drop.pass;
-        if (!keep.totp && drop.totp) keep.totp = drop.totp;
+    if ((dkInfo.dups.length || dkInfo.pkDups.length) && dkInfo.session && globalThis.DropKeyCrypto) {
+      const nowDkDel = Date.now();
+      dkInfo.vault.deletedIds = dkInfo.vault.deletedIds || {};
+      if (dkInfo.dups.length) {
+        const dropIds = new Set(dkInfo.dups.map((d) => d.drop.id));
+        for (const { keep, drop } of dkInfo.dups) {
+          if (Number(drop.updatedAt || 0) > Number(keep.updatedAt || 0) && drop.pass) keep.pass = drop.pass;
+          if (!keep.totp && drop.totp) keep.totp = drop.totp;
+          keep.updatedAt = nowDkDel;
+          dkInfo.vault.deletedIds[drop.id] = nowDkDel;
+        }
+        dkInfo.vault.logins = dkInfo.vault.logins.filter((l) => !dropIds.has(l.id));
       }
-      dkInfo.vault.logins = dkInfo.vault.logins.filter((l) => !dropIds.has(l.id));
+      if (dkInfo.pkDups.length) {
+        const dropPkIds = new Set(dkInfo.pkDups.map((d) => d.drop.id));
+        for (const { keep, drop } of dkInfo.pkDups) {
+          if (!keep.note && drop.note) keep.note = drop.note;
+          if (drop.favorite) keep.favorite = true;
+          keep.useCount = Math.max(Number(keep.useCount || 0), Number(drop.useCount || 0));
+          keep.createdAt = Math.min(Number(keep.createdAt || nowDkDel), Number(drop.createdAt || nowDkDel));
+          keep.updatedAt = nowDkDel;
+          dkInfo.vault.deletedIds[drop.id] = nowDkDel;
+        }
+        dkInfo.vault.passkeys = dkInfo.vault.passkeys.filter((p) => !dropPkIds.has(p.id));
+      }
       await globalThis.DropKeyCrypto.saveVault(dkInfo.vault, dkInfo.session.key, dkInfo.session.salt, dkInfo.session.storageKey);
     }
     m.close();
@@ -417,6 +415,74 @@ function openPinSetup(ctx) {
   };
 }
 
+export async function openTelegramSyncModal(ctx) {
+  let cfg = { enabled: false, botToken: '', chatId: '' };
+  try {
+    const r = await chrome.storage?.local?.get?.('spectraTgAlertCfg_v1');
+    if (r?.spectraTgAlertCfg_v1) cfg = { ...cfg, ...r.spectraTgAlertCfg_v1 };
+  } catch {}
+  const m = openModal(`
+    <h3>✈️ Telegram রিয়েল-টাইম অ্যালার্ট ও ব্যাকআপ</h3>
+    <p class="hint">পিসিতে নতুন 2FA বা Passkey যোগ/আপডেট হলে সরাসরি আপনার টেলিগ্রামে সিকিউরিটি অ্যালার্ট পাবেন এবং ১-ক্লিকে AES-256 এনক্রিপ্টেড ব্যাকআপ পাঠাতে পারবেন।</p>
+    <div class="switch"><span>🔔 2FA / Passkey পরিবর্তন অ্যালার্ট চালু</span><input type="checkbox" id="tgAlEn" ${cfg.enabled ? 'checked' : ''}></div>
+    <div class="field"><label>Telegram Bot Token</label><input id="tgBotTok" type="password" value="${esc(cfg.botToken)}" placeholder="123456:ABC-DEF..."></div>
+    <div class="field"><label>আপনার Telegram Chat ID</label><input id="tgChatId" value="${esc(cfg.chatId)}" placeholder="যেমন: 123456789"></div>
+    <div class="row" style="margin-bottom:8px">
+      <button type="button" class="btn primary" id="tgSaveBtn">সেভ করুন</button>
+      <button type="button" class="btn" id="tgTestBtn">🧪 টেস্ট অ্যালার্ট</button>
+    </div>
+    <button type="button" class="btn block" id="tgSendBackupBtn">📤 এনক্রিপ্টেড .spectra ব্যাকআপ টেলিগ্রামে পাঠান</button>`);
+
+  const readCfg = () => ({
+    enabled: Boolean(m.el.querySelector('#tgAlEn').checked),
+    botToken: m.el.querySelector('#tgBotTok').value.trim(),
+    chatId: m.el.querySelector('#tgChatId').value.trim(),
+  });
+  m.el.querySelector('#tgSaveBtn').onclick = async () => {
+    const next = readCfg();
+    await chrome.storage?.local?.set?.({ spectraTgAlertCfg_v1: next });
+    toast('Telegram অ্যালার্ট সেটিংস সেভ হয়েছে ✅');
+  };
+  m.el.querySelector('#tgTestBtn').onclick = async () => {
+    const next = readCfg();
+    if (!next.botToken || !next.chatId) return toast('আগে Bot Token ও Chat ID দিন');
+    await chrome.storage?.local?.set?.({ spectraTgAlertCfg_v1: next });
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(next.botToken)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: next.chatId, text: '🐸 Spectra Security Alert: টেস্ট কানেকশন সফল হয়েছে ✅' }),
+      });
+      toast(res.ok ? '✅ টেলিগ্রামে টেস্ট অ্যালার্ট পাঠানো হয়েছে!' : '⚠️ Bot Token বা Chat ID সঠিক নয়');
+    } catch { toast('নেটওয়ার্ক ত্রুটি — পাঠানো যায়নি'); }
+  };
+  m.el.querySelector('#tgSendBackupBtn').onclick = async () => {
+    const next = readCfg();
+    if (!next.botToken || !next.chatId) return toast('আগে Bot Token ও Chat ID সেভ করুন');
+    const pass = await new Promise((resolve) => {
+      const pm = openModal(`
+        <h3>🔐 ব্যাকআপ পাসফ্রেজ দিন</h3>
+        <p class="hint">ফাইলটি AES-256 এনক্রিপ্ট হয়ে টেলিগ্রামে যাবে (কমপক্ষে ৮ অক্ষর)।</p>
+        <div class="field"><input id="tgBpPass" type="password" placeholder="শক্তিশালী পাসফ্রেজ (৮+ অক্ষর)"></div>
+        <div class="row"><button class="btn" id="tgBpNo">বাতিল</button><button class="btn primary" id="tgBpOk">পাঠান</button></div>`);
+      pm.el.querySelector('#tgBpNo').onclick = () => { pm.close(); resolve(''); };
+      pm.el.querySelector('#tgBpOk').onclick = () => { const v = pm.el.querySelector('#tgBpPass').value; pm.close(); resolve(v); };
+    });
+    if (!pass || pass.length < 8) return toast('কমপক্ষে ৮ অক্ষরের পাসফ্রেজ দিন');
+    try {
+      const { bundle } = await buildUnifiedPayload(ctx);
+      const env = await exportUnifiedBundleEnvelope(bundle, pass);
+      const blob = new Blob([JSON.stringify(env)], { type: 'application/json' });
+      const fd = new FormData();
+      fd.append('chat_id', next.chatId);
+      fd.append('caption', `🐸 Spectra Encrypted Backup (${new Date().toISOString().slice(0, 10)})`);
+      fd.append('document', blob, `spectra-backup-${new Date().toISOString().slice(0, 10)}.omnikey`);
+      const r = await fetch(`https://api.telegram.org/bot${encodeURIComponent(next.botToken)}/sendDocument`, { method: 'POST', body: fd });
+      toast(r.ok ? '✅ এনক্রিপ্টেড ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে!' : '⚠️ টেলিগ্রামে পাঠানো ব্যর্থ হয়েছে');
+    } catch (e) { toast('ব্যাকআপ ব্যর্থ: ' + (e.message || e)); }
+  };
+}
+
 export function openSecurity(ctx) {
   const s = ctx.settings;
   const m = openModal(`
@@ -426,24 +492,32 @@ export function openSecurity(ctx) {
     <div class="switch"><span>${ic('skip','sm')} পরবর্তী কোড প্রিভিউ (≤৮ সে.)</span><input type="checkbox" id="nextCode" ${s.showNextCode !== false ? 'checked' : ''}></div>
     <div class="switch"><span>${ic('eyeOff','sm')} কোড লুকানো (প্রাইভেসি ব্লার)</span><input type="checkbox" id="hide" ${s.hideCodes ? 'checked' : ''}></div>
     <div class="switch"><span>${ic('eyeOff','sm')} অন্য ট্যাবে গেলে অটো প্রাইভেসি স্ক্রিন</span><input type="checkbox" id="blurTab" ${s.privacyBlurOnBlur ? 'checked' : ''}></div>
+    <div class="switch"><span>${ic('lock','sm')} উইন্ডো ছেড়ে গেলে অটো লক (PIN থাকলে)</span><input type="checkbox" id="lockBlur" ${s.lockOnBlur ? 'checked' : ''} ${s.pinHash ? '' : 'disabled title="আগে PIN সেট করুন"'}></div>
     <div class="switch"><span>${ic('copy','sm')} ট্যাপ করলে অটো-কপি</span><input type="checkbox" id="copy" ${s.autoCopy ? 'checked' : ''}></div>
     <div class="switch"><span>${ic('lock','sm')} PIN লক ${s.pinHash ? '(চালু)' : '(বন্ধ)'}</span><button class="btn sm" id="pin">${s.pinHash ? 'বন্ধ করুন' : 'সেট করুন'}</button></div>
     <div class="switch"><span>${ic('lock','sm')} অটো-লক (নিষ্ক্রিয় থাকলে)</span><select id="autoLock" style="width:auto;padding:6px 10px" ${s.pinHash ? '' : 'disabled title="আগে PIN সেট করুন"'}>
       ${[[0, 'বন্ধ'], [1, '১ মিনিট'], [5, '৫ মিনিট'], [15, '১৫ মিনিট']].map(([v, l]) => `<option value="${v}" ${(s.autoLockMin ?? 5) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="switch"><span>${ic('copy','sm')} কপি করা কোড ৩০ সেকেন্ডে মুছে ফেলুন</span><input type="checkbox" id="clipClear" ${s.clipClear !== false ? 'checked' : ''}></div>
     <div class="switch"><span>${ic('globe','sm')} বর্তমান সাইটের অ্যাকাউন্ট ওপরে দেখান</span><input type="checkbox" id="siteAware" ${s.siteAware !== false ? 'checked' : ''}></div>
+    <div class="switch"><span>${ic('boltFull','sm')} অপশন স্কিপ করে সরাসরি Authenticator (Passkey না থাকলে)</span><input type="checkbox" id="autoSkip2fa" ${s.autoSelect2faChallenge !== false ? 'checked' : ''}></div>
     <div class="switch"><span>${ic('boltFull','sm')} 2FA কোড বসলে অটো-সাবমিট (Next/Verify)</span><input type="checkbox" id="autoSub2fa" ${s.autoSubmit2fa ? 'checked' : ''}></div>
-    <button class="btn block" id="audit">${ic('shieldCheck','sm')} নিরাপত্তা অডিট চালান</button>`);
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="privNow">👁️ প্রাইভেসি শিল্ড</button>
+      <button class="btn" id="audit">${ic('shieldCheck','sm')} নিরাপত্তা অডিট</button>
+    </div>`);
   const q = (x) => m.el.querySelector(x);
   q('#theme').onchange = (e) => { s.theme = e.target.value; ctx.saveSettings(); };
   q('#nextCode').onchange = (e) => { s.showNextCode = e.target.checked; ctx.saveSettings(); };
   q('#hide').onchange = (e) => { s.hideCodes = e.target.checked; ctx.saveSettings(); };
   q('#blurTab').onchange = (e) => { s.privacyBlurOnBlur = e.target.checked; ctx.saveSettings(); };
+  q('#lockBlur').onchange = (e) => { s.lockOnBlur = e.target.checked; ctx.saveSettings(); };
   q('#copy').onchange = (e) => { s.autoCopy = e.target.checked; ctx.saveSettings(); };
   q('#autoLock').onchange = (e) => { s.autoLockMin = Number(e.target.value); ctx.saveSettings(); };
   q('#clipClear').onchange = (e) => { s.clipClear = e.target.checked; ctx.saveSettings(); };
   q('#siteAware').onchange = (e) => { s.siteAware = e.target.checked; ctx.saveSettings(); };
+  q('#autoSkip2fa').onchange = (e) => { s.autoSelect2faChallenge = e.target.checked; ctx.saveSettings(); };
   q('#autoSub2fa').onchange = (e) => { s.autoSubmit2fa = e.target.checked; ctx.saveSettings(); };
+  q('#privNow').onclick = () => { m.close(); ctx.togglePrivacyShield?.(true); };
   q('#audit').onclick = () => { m.close(); ctx.openAudit(); };
   q('#pin').onclick = () => {
     m.close();

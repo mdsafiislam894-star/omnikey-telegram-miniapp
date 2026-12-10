@@ -518,7 +518,10 @@
         stack.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
           const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
           if (tab && tab.id) {
-            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_card', id: btn.dataset.fill }, { frameId: 0 }).catch(() => {});
+            const includeCvv = typeof window.dkConfirm === 'function'
+              ? await window.dkConfirm({ title: 'Spectra নিরাপত্তা নিশ্চিতকরণ', sub: 'আপনি কি এই পেজে কার্ডের CVV কোডসহ তথ্য ফিল করতে চান? (বাতিল দিলে CVV ছাড়া ফিল হবে)', okLabel: 'CVV সহ ফিল' })
+              : false;
+            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_card', id: btn.dataset.fill, includeCvv }).catch(() => {});
             close();
           } else toast('সক্রিয় ব্রাউজার ট্যাব পাওয়া যায়নি');
         });
@@ -591,7 +594,7 @@
         listEl.querySelectorAll('[data-fill]').forEach(btn => btn.onclick = async () => {
           const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => [null]);
           if (tab && tab.id) {
-            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_identity', id: btn.dataset.fill }, { frameId: 0 }).catch(() => {});
+            chrome.tabs.sendMessage(tab.id, { t: 'dk_fill_identity', id: btn.dataset.fill }).catch(() => {});
             close();
           }
         });
@@ -919,13 +922,29 @@
         const lgUser = String(lg.user || '').trim().toLowerCase();
         const lgName = String(lg.name || '').trim().toLowerCase();
 
+        const baseCore = base ? base.split('.')[0] : '';
         const candidates = apAccounts.filter(a => {
-          const domains = String(a.domains || '').toLowerCase().split(/[\s,;]+/).filter(Boolean);
-          const issuer = String(a.issuer || '').toLowerCase();
-          const aName = String(a.name || '').toLowerCase();
-          const hay = `${issuer} ${aName} ${domains.join(' ')}`;
-          const hostHit = base && (domains.some(d => d === host || d === base || d.endsWith('.' + base)) || hay.includes(base.split('.')[0]));
-          const nameHit = lgName && issuer && (lgName.includes(issuer) || issuer.includes(lgName));
+          const domains = String(a.domains || '').toLowerCase().split(/[\s,;]+/).map(d => d.replace(/^www\./, '').trim()).filter(Boolean);
+          if (domains.length > 0) {
+            return Boolean(base && domains.some(d => d === host || d === base || d.endsWith('.' + base) || host.endsWith('.' + d)));
+          }
+          const issuer = String(a.issuer || '').trim().toLowerCase();
+          const aName = String(a.name || '').trim().toLowerCase();
+          const isEmailOnlyIssuer = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(issuer);
+          const hasExplicitIssuer = Boolean(issuer && !isEmailOnlyIssuer);
+          let hostHit = false;
+          if (baseCore && baseCore.length >= 2) {
+            const escCore = baseCore.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const rx = baseCore.length <= 4 ? new RegExp(`(^|[^a-z0-9])${escCore}([^a-z0-9]|$)`) : new RegExp(`(^|[^a-z0-9])${escCore}`);
+            if (hasExplicitIssuer) {
+              hostHit = rx.test(issuer);
+            } else {
+              const emailPart = (isEmailOnlyIssuer ? issuer : aName).split('@')[0] || '';
+              const emailDom = (isEmailOnlyIssuer ? issuer : aName).split('@')[1] || '';
+              hostHit = rx.test(emailPart) || (baseCore === 'google' && (emailDom === 'gmail.com' || emailDom === 'googlemail.com'));
+            }
+          }
+          const nameHit = Boolean(hasExplicitIssuer && lgName && (lgName.includes(issuer) || issuer.includes(lgName)));
           return hostHit || nameHit;
         });
 

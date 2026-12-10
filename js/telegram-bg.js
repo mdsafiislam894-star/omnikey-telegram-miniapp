@@ -187,12 +187,25 @@ window.__omnikeyTgBgDispatch = async (msg) => {
   if (!msg || (!msg.type && !msg.t)) return { ok: false };
   if (msg.t) {
     if (msg.t === 'launch_and_autologin' && msg.url) { tg()?.openExternal?.(msg.url); return { ok: true }; }
+    if (msg.t === 'open_change_password' && msg.url) { tg()?.openExternal?.(msg.url); return { ok: true }; }
+    if (msg.t === 'lock_vault') {
+      try {
+        const frameWin = document.getElementById('dropkeyFrame')?.contentWindow;
+        frameWin?.document?.getElementById('btn-lock-vault')?.click?.();
+      } catch {}
+      return { ok: true };
+    }
     return { ok: true };
   }
   if (safiHandlers[msg.type]) {
     return await safiHandlers[msg.type](msg);
   }
   switch (msg.type) {
+    case 'GET_PENDING_2FA_ROTATION':
+      return { ok: true, pending: null };
+    case 'STAGE_PENDING_2FA_ROTATION':
+    case 'COMMIT_PENDING_2FA_ROTATION':
+      return { ok: false, error: 'Desktop extension only' };
     case 'GET_ALL_2FA_CODES': {
       const st = await chrome.storage.local.get(['authproVault', 'authproPinEnabled']);
       if (st.authproPinEnabled) {

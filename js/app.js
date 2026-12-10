@@ -8,7 +8,7 @@ import { openAddMenu, openManual, parseTextAccounts, openImportPreview } from '.
 import { captureTabQr, launchScreenQrSnipper } from './scanner-ext.js';
 import { openEdit, openRecoveryCodes, openAllRecoveryOverview } from './dialogs-manage.js';
 import { openPasswordGenerator } from './passgen.js';
-import { openMenu, openSync, openSecurity } from './dialogs-settings.js';
+import { openMenu, openSync, openSecurity, openTelegramSyncModal } from './dialogs-settings.js';
 import { createTempMailController } from './tempmail.js';
 import { createAutoFillController } from './autofill-hub.js';
 import { autofillOtpInActiveTab } from './autofill.js';
@@ -37,6 +37,7 @@ const settings = {
   activeTab: 'auth',
   clipClear: true,
   autoLockMin: 5,
+  lockOnBlur: false,
   siteAware: true,
   ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
 };
@@ -324,6 +325,7 @@ function openSidePanel() {
 
 const ctx = {
   get vault() { return vault; },
+  set vault(v) { if (v && Array.isArray(v.accounts)) vault = v; },
   getActiveHost: () => activeHost,
   appVersion: APP_VERSION,
   commit,
@@ -336,6 +338,8 @@ const ctx = {
   startReorder,
   openSidePanel,
   lockNow: () => showLock(true),
+  togglePrivacyShield: (forceOn) => togglePrivacyShield(forceOn),
+  openTelegramSync: () => openTelegramSyncModal(ctx),
   openAudit: () => openAudit(ctx, { onFix: (w) => (w === 'sync' ? openSync(ctx) : openSecurity(ctx)) }),
   openDocs: () => openDocsTool(),
   openPalette: () => openPaletteNow(),
@@ -772,6 +776,8 @@ function paletteActions() {
     { label: 'অটো-ফিল প্রোফাইল বদলান', icon: 'user', keys: 'profile personal job ব্যক্তিগত চাকরি', run: () => openProfiles(() => autofillController.refreshNow?.()) },
     { label: 'নিরাপত্তা অডিট', sub: 'ব্যাকআপ, PIN, ডুপ্লিকেট চেক', icon: 'shieldCheck', keys: 'security audit backup pin duplicate', run: () => ctx.openAudit() },
     { label: 'Google ব্যাকআপ ও সিঙ্ক', icon: 'cloud', keys: 'backup sync google drive ব্যাকআপ', run: () => openSync(ctx) },
+    { label: 'Telegram অ্যালার্ট ও এনক্রিপ্টেড ব্যাকআপ', sub: 'বটে রিয়েল-টাইম অ্যালার্ট ও ব্যাকআপ ফাইল পাঠান', icon: 'mail', keys: 'telegram bot alert backup টেলিগ্রাম', run: () => openTelegramSyncModal(ctx) },
+    { label: 'প্রাইভেসি শিল্ড (ব্লার মোড)', sub: 'শর্টকাট: Alt+Shift+P — স্ক্রিন আড়াল করুন', icon: 'eyeOff', keys: 'privacy shield blur hide প্রাইভেসি ব্লার', run: () => togglePrivacyShield() },
     { label: 'সিকিউরিটি ও সেটিংস', icon: 'lock', keys: 'settings security pin lock সেটিংস', run: () => openSecurity(ctx) },
     { label: 'নতুন অ্যাকাউন্ট যোগ', icon: 'qr', keys: 'add new account qr scan যোগ', run: () => openAddMenu(ctx) },
     { label: 'ডার্ক / লাইট মোড', icon: 'contrast', keys: 'theme dark light থিম', run: () => $('#themeBtn').click() },
@@ -789,6 +795,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!$('#lock').classList.contains('hidden')) return;
     openPaletteNow();
+  } else if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'p') {
+    e.preventDefault();
+    togglePrivacyShield();
   }
 }, true);
 $('#palBtn').onclick = openPaletteNow;
@@ -931,18 +940,37 @@ if (globalThis.chrome?.tabs?.onActivated) {
   if (ok) await doSync(false);
 })();
 
-// Privacy Blur Screen when popup loses focus (when enabled in Security Settings)
+// Privacy Blur Screen + Lock-on-Blur + 1-Click Privacy Shield (Alt+Shift+P)
+let privacyShieldEl = null;
+let privacyManualHold = false;
+function togglePrivacyShield(forceOn) {
+  if (!privacyShieldEl) return;
+  const next = typeof forceOn === 'boolean' ? forceOn : privacyShieldEl.classList.contains('hidden');
+  privacyManualHold = next;
+  privacyShieldEl.classList.toggle('hidden', !next);
+}
 (() => {
   const shield = document.createElement('div');
   shield.id = 'omPrivacyShield';
   shield.className = 'om-privacy-shield hidden';
-  shield.innerHTML = '<div><b>🔒 প্রাইভেসি মোড</b><small>কোড দেখতে এখানে ক্লিক করুন</small></div>';
-  shield.onclick = () => shield.classList.add('hidden');
+  shield.innerHTML = '<div><b>🔒 Spectra প্রাইভেসি শিল্ড</b><small>দেখতে এখানে ক্লিক করুন</small></div>';
+  shield.onclick = () => {
+    privacyManualHold = false;
+    shield.classList.add('hidden');
+  };
   document.body.appendChild(shield);
+  privacyShieldEl = shield;
   window.addEventListener('blur', () => {
+    if (settings.lockOnBlur) {
+      if (settings.pinHash && $('#lock')?.classList?.contains('hidden')) showLock(true);
+      try { chrome.runtime?.sendMessage?.({ t: 'lock_vault' }, () => void chrome.runtime?.lastError); } catch {}
+      return;
+    }
     if (settings.privacyBlurOnBlur && $('#lock')?.classList?.contains('hidden')) {
       shield.classList.remove('hidden');
     }
   });
-  window.addEventListener('focus', () => shield.classList.add('hidden'));
+  window.addEventListener('focus', () => {
+    if (!privacyManualHold) shield.classList.add('hidden');
+  });
 })();

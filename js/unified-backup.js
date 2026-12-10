@@ -27,6 +27,10 @@ const STORAGE_KEYS = [
   'omDisabledHosts_v1',
   'omMfsQuickFill_v1',
   'omCustomClientId_v1',
+  'omLogin2faMap_v1',
+  'authproSettings',
+  'dropkey_settings_v8',
+  'spectraTgAlertCfg_v1',
 ];
 
 function cloneJson(v, fallback = null) {
@@ -143,6 +147,32 @@ export async function buildUnifiedPayload(ctx = {}, opts = {}) {
         disabledHosts: Array.isArray(st.omDisabledHosts_v1) ? [...st.omDisabledHosts_v1] : [],
         mfsQuickFill: cloneJson(st.omMfsQuickFill_v1, {}),
         customClientId: String(st.omCustomClientId_v1 || ''),
+        login2faMap: cloneJson(st.omLogin2faMap_v1, {}),
+        authproPrefs: (() => {
+          const s = st.authproSettings || {};
+          return {
+            autoSubmit2fa: Boolean(s.autoSubmit2fa),
+            autoSelect2faChallenge: s.autoSelect2faChallenge !== false,
+            hideCodes: Boolean(s.hideCodes),
+            privacyBlurOnBlur: Boolean(s.privacyBlurOnBlur),
+            lockOnBlur: Boolean(s.lockOnBlur),
+            showNextCode: s.showNextCode !== false,
+            clipClear: s.clipClear !== false,
+            siteAware: s.siteAware !== false,
+          };
+        })(),
+        passkeyPrefs: (() => {
+          const d = st.dropkey_settings_v8 || {};
+          return {
+            passkeyTrustMinutes: Number(d.passkeyTrustMinutes ?? 10),
+            passkeyAlwaysPinHosts: Array.isArray(d.passkeyAlwaysPinHosts) ? [...d.passkeyAlwaysPinHosts] : [],
+            passkeyNativeBypassHosts: Array.isArray(d.passkeyNativeBypassHosts) ? [...d.passkeyNativeBypassHosts] : [],
+          };
+        })(),
+        tgAlertCfg: (() => {
+          const t = st.spectraTgAlertCfg_v1 || {};
+          return { enabled: Boolean(t.enabled), chatId: String(t.chatId || ''), botToken: String(t.botToken || '') };
+        })(),
       },
       deviceActivity: Array.isArray(st.vkDeviceActivity_v1) ? cloneJson(st.vkDeviceActivity_v1, []) : [],
     },
@@ -174,7 +204,7 @@ export async function exportUnifiedBundleEnvelope(payloadOrBundle, passphrase, i
 export async function decryptUnifiedBundleEnvelope(envelope, passphrase) {
   const bundle = await decryptJson(envelope, passphrase);
   if (!bundle || bundle.format !== UNIFIED_FORMAT || !bundle.payload || typeof bundle.payload !== 'object') {
-    throw new Error('অবৈধ OMNIKEY ব্যাকআপ ফাইল');
+    throw new Error('অবৈধ Spectra ব্যাকআপ ফাইল');
   }
   return bundle;
 }
@@ -298,13 +328,23 @@ export async function restoreUnifiedBundle(ctx = {}, decryptedBundle, opts = {})
       'omMfsQuickFill_v1',
       'vkDeviceActivity_v1',
       'omCustomClientId_v1',
+      'omLogin2faMap_v1',
+      'authproSettings',
+      'dropkey_settings_v8',
+      'spectraTgAlertCfg_v1',
     ]);
     const tm = p.tempmail || {};
     const patch = {};
 
     if (p.tempmail) {
       const keepLocalClient = !(opts.restoreTempMailClientId === true) && Boolean(cur.clientId);
-      if (!keepLocalClient && tm.clientId) patch.clientId = String(tm.clientId);
+      if (!keepLocalClient && tm.clientId) {
+        patch.clientId = String(tm.clientId);
+        if (cur.clientId && String(cur.clientId) !== patch.clientId) {
+          patch.activeAddr = '';
+          patch.activeAddrId = '';
+        }
+      }
       if (!keepLocalClient && tm.serverUrl) patch.serverUrl = String(tm.serverUrl);
       else if (!cur.serverUrl && tm.serverUrl) patch.serverUrl = String(tm.serverUrl);
 
@@ -334,10 +374,33 @@ export async function restoreUnifiedBundle(ctx = {}, decryptedBundle, opts = {})
         ].filter(Boolean)));
       }
       if (p.preferences.mfsQuickFill && typeof p.preferences.mfsQuickFill === 'object') {
-        patch.omMfsQuickFill_v1 = { ...(p.preferences.mfsQuickFill || {}), ...(cur.omMfsQuickFill_v1 || {}) };
+        const mergedMfs = { ...(p.preferences.mfsQuickFill || {}) };
+        for (const [mk, mv] of Object.entries(cur.omMfsQuickFill_v1 || {})) {
+          if (String(mv || '').trim()) mergedMfs[mk] = mv;
+        }
+        patch.omMfsQuickFill_v1 = mergedMfs;
       }
       if (!cur.omCustomClientId_v1 && p.preferences.customClientId) {
         patch.omCustomClientId_v1 = String(p.preferences.customClientId);
+      }
+      if (p.preferences.login2faMap && typeof p.preferences.login2faMap === 'object') {
+        patch.omLogin2faMap_v1 = { ...(p.preferences.login2faMap || {}), ...(cur.omLogin2faMap_v1 || {}) };
+      }
+      if (p.preferences.authproPrefs && typeof p.preferences.authproPrefs === 'object') {
+        patch.authproSettings = { ...(cur.authproSettings || {}), ...p.preferences.authproPrefs, pinHash: cur.authproSettings?.pinHash || '' };
+      }
+      if (p.preferences.passkeyPrefs && typeof p.preferences.passkeyPrefs === 'object') {
+        const curDk = cur.dropkey_settings_v8 || {};
+        const pp = p.preferences.passkeyPrefs;
+        patch.dropkey_settings_v8 = {
+          ...curDk,
+          passkeyTrustMinutes: curDk.passkeyTrustMinutes ?? pp.passkeyTrustMinutes ?? 10,
+          passkeyAlwaysPinHosts: Array.from(new Set([...(curDk.passkeyAlwaysPinHosts || []), ...(pp.passkeyAlwaysPinHosts || [])].filter(Boolean))),
+          passkeyNativeBypassHosts: Array.from(new Set([...(curDk.passkeyNativeBypassHosts || []), ...(pp.passkeyNativeBypassHosts || [])].filter(Boolean))),
+        };
+      }
+      if (p.preferences.tgAlertCfg && typeof p.preferences.tgAlertCfg === 'object' && !cur.spectraTgAlertCfg_v1?.botToken && p.preferences.tgAlertCfg.botToken) {
+        patch.spectraTgAlertCfg_v1 = { ...p.preferences.tgAlertCfg };
       }
     }
 

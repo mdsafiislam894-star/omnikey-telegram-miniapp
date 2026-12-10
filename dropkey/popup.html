@@ -343,9 +343,14 @@
             <div class="stat-box" data-hfilter="no2fa"><div id="st-no2fa" class="stat-num" style="color:#0284c7">0</div><div class="stat-lbl">🛡️ 2FA / Passkey নেই</div></div>
           </div>
 
-          <button id="btn-scan-leaks" class="btn" style="width:100%;margin-bottom:10px;">
-            🔍 ফুল ব্রিচ ও লিক স্ক্যান করুন (HIBP)
-          </button>
+          <div style="display:flex;gap:8px;margin-bottom:10px;">
+            <button id="btn-scan-leaks" class="btn" style="flex:1;">
+              🔍 ফুল লিক স্ক্যান (HIBP)
+            </button>
+            <button id="btn-fix-wizard" class="btn btn-mint" style="flex:1;" hidden>
+              🛠️ ১-ক্লিক ফিক্স উইজার্ড
+            </button>
+          </div>
 
           <div id="health-filter-bar" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;" hidden>
             <span id="health-filter-lbl" style="font-size:11.5px;font-weight:700;color:var(--accent);">সব সমস্যা</span>
@@ -560,15 +565,35 @@
     </div>
   </div>
 
+  <!-- MODAL: 1-CLICK SECURITY FIX WIZARD -->
+  <div id="fix-wizard-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" style="max-width:390px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+        <div>
+          <strong style="font-size:15px;">🛠️ সিকিউরিটি ফিক্স উইজার্ড</strong>
+          <div id="fw-step-lbl" style="font-size:11px;color:var(--muted);margin-top:2px;">ধাপ 1 / 1</div>
+        </div>
+        <button class="btn-icon ghost" id="fw-close">✕</button>
+      </div>
+      <div class="strength-track" style="margin-bottom:10px;"><div id="fw-progress-bar" class="strength-fill" style="width:0%;background:var(--grad-mint)"></div></div>
+      <div id="fw-body"></div>
+      <div style="display:flex;gap:8px;margin-top:12px;">
+        <button id="fw-prev" class="btn btn-sm btn-glass">← আগে</button>
+        <button id="fw-skip" class="btn btn-sm btn-glass" style="flex:1;">স্কিপ / পরবর্তী →</button>
+        <button id="fw-done" class="btn btn-sm btn-mint" hidden>✓ সম্পন্ন</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="psl.js?v=1201"></script>
   <script src="directories.js?v=1201"></script>
   <script src="crypto.js?v=1201"></script>
   <script src="auth.js?v=1201"></script>
-  <script src="health.js?v=1201"></script>
+  <script src="health.js?v=1203"></script>
   <script src="importer.js?v=1201"></script>
-  <script src="popup.js?v=1202"></script>
-  <script src="v10-ui.js?v=1202"></script>
+  <script src="popup.js?v=1203"></script>
+  <script src="v10-ui.js?v=1203"></script>
 </body>
 </html>

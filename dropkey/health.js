@@ -260,13 +260,38 @@
       const itemHost = hostFn(item.url || item.name).toLowerCase();
       const itemHostCore = itemHost.split('.')[0] || '';
       const itemUser = String(item.user || '').trim().toLowerCase();
+      const itemHostClean = itemHost.replace(/^www\./, '');
+      const itemBase = (root.DropKeyCrypto && root.DropKeyCrypto.getBaseDomain) ? root.DropKeyCrypto.getBaseDomain(itemHostClean) : itemHostClean;
+      const itemBaseCore = (itemBase || itemHostClean).split('.')[0] || '';
       const hasAuthPro2fa = authList.some(a => {
-        const hay = `${a.issuer || ''} ${a.name || ''} ${a.domains || ''}`.toLowerCase();
-        const hostOk = Boolean((itemHost && hay.includes(itemHost)) || (itemHostCore.length >= 3 && hay.includes(itemHostCore)));
+        const customDoms = String(a.domains || '').toLowerCase().split(/[\s,;]+/).map(d => d.replace(/^www\./, '').trim()).filter(Boolean);
+        let hostOk = false;
+        if (customDoms.length > 0) {
+          hostOk = Boolean(itemHostClean && customDoms.some(d => itemHostClean === d || itemBase === d || itemHostClean.endsWith('.' + d)));
+        } else {
+          const iss = String(a.issuer || '').trim().toLowerCase();
+          const aName = String(a.name || '').trim().toLowerCase();
+          const isEmailOnlyIss = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(iss);
+          const hasExplicitIss = Boolean(iss && !isEmailOnlyIss);
+          const escCore = itemBaseCore.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const rx = itemBaseCore.length <= 4 ? new RegExp('(^|[^a-z0-9])' + escCore + '([^a-z0-9]|$)') : new RegExp('(^|[^a-z0-9])' + escCore);
+          if (hasExplicitIss) {
+            hostOk = Boolean(itemBaseCore.length >= 2 && (rx.test(iss) || (itemBaseCore === 'google' && /\bgmail\b/.test(iss)) || (itemBaseCore === 'gmail' && /\bgoogle\b/.test(iss))));
+          } else {
+            const emailVal = isEmailOnlyIss ? iss : aName;
+            const localPart = emailVal.split('@')[0] || '';
+            const domPart = emailVal.split('@')[1] || '';
+            hostOk = Boolean(
+              (itemBaseCore.length >= 2 && rx.test(localPart))
+              || ((itemBaseCore === 'google' || itemBaseCore === 'gmail') && (domPart === 'gmail.com' || domPart === 'googlemail.com'))
+            );
+          }
+        }
         if (!hostOk) return false;
         if (!itemUser) return true;
+        const userHay = `${a.issuer || ''} ${a.name || ''}`.toLowerCase();
         const local = itemUser.includes('@') ? itemUser.split('@')[0] : itemUser;
-        return hay.includes(itemUser) || (local.length >= 4 && hay.includes(local));
+        return userHay.includes(itemUser) || (local.length >= 4 && userHay.includes(local));
       });
 
       // Offline 2FA / Passkey Directory checks

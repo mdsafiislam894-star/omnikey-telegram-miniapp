@@ -401,7 +401,7 @@
             holderName: editing?.holderName || '',
             number: editing?.number || '',
             expMonth: editing?.expMonth || '',
-            expYear: editing?.expYear || '',
+            expYear: editing?.expYear ? String(editing.expYear).replace(/\D/g, '').slice(-2) : '',
             cvv: editing?.cvv || '',
             billingZip: editing?.billingZip || '',
             note: editing?.note || '',
@@ -442,7 +442,7 @@
             </div>
             <div class="dk-form-grid3">
               <input id="fc-mm" class="dk-inp" inputmode="numeric" maxlength="2" value="${esc(draft.expMonth)}" placeholder="MM">
-              <input id="fc-yy" class="dk-inp" inputmode="numeric" maxlength="4" value="${esc(draft.expYear)}" placeholder="YYYY">
+              <input id="fc-yy" class="dk-inp" inputmode="numeric" maxlength="4" value="${esc(draft.expYear)}" placeholder="YY">
               <input id="fc-cvv" class="dk-inp" type="password" inputmode="numeric" maxlength="4" value="${esc(draft.cvv)}" placeholder="CVV">
             </div>
             <div class="dk-form-grid">
@@ -461,7 +461,7 @@
             draft.holderName = mainEl.querySelector('#fc-holder').value.trim();
             draft.number = digits;
             draft.expMonth = mainEl.querySelector('#fc-mm').value.replace(/\D/g, '').slice(0, 2);
-            draft.expYear = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '').slice(0, 4);
+            draft.expYear = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '').slice(-2);
             draft.brand = detectCardBrand(digits);
             draft.cardType = mainEl.querySelector('#fc-type').value;
             mainEl.querySelector('#dk-card-live-preview').innerHTML = cardPreviewMarkup(draft);
@@ -482,6 +482,16 @@
             updatePreview();
           });
           ['#fc-name', '#fc-holder', '#fc-mm', '#fc-yy'].forEach(sel => mainEl.querySelector(sel).addEventListener('input', updatePreview));
+          mainEl.querySelector('#fc-mm').addEventListener('paste', (e) => {
+            const raw = (e.clipboardData?.getData('text') || '').trim();
+            const m = raw.match(/^(\d{1,2})\s*[\/\-]\s*(\d{2,4})(?:\s*[\/\-]\s*(\d{3,4}))?$/);
+            if (!m) return;
+            e.preventDefault();
+            mainEl.querySelector('#fc-mm').value = m[1].padStart(2, '0').slice(-2);
+            mainEl.querySelector('#fc-yy').value = m[2].slice(-2);
+            if (m[3]) mainEl.querySelector('#fc-cvv').value = m[3];
+            updatePreview();
+          });
           mainEl.querySelector('#fc-type').onchange = updatePreview;
           mainEl.querySelectorAll('#dk-theme-swatches .dk-swatch').forEach(sw => {
             sw.onclick = () => {
@@ -496,8 +506,9 @@
             if (digits.length < 12) return toast('সঠিক কার্ড নম্বর দিন (কমপক্ষে ১২ ডিজিট)');
             let mm = mainEl.querySelector('#fc-mm').value.replace(/\D/g, '').slice(0, 2);
             if (mm.length === 1) mm = '0' + mm;
-            let yy = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '').slice(0, 4);
-            if (yy.length === 2) yy = '20' + yy;
+            let yy = mainEl.querySelector('#fc-yy').value.replace(/\D/g, '');
+            if (yy.length >= 2) yy = yy.slice(-2);
+            else if (yy.length === 1) yy = '0' + yy;
             const now = Date.now();
             const payload = {
               id: editing ? editing.id : crypto.randomUUID(),

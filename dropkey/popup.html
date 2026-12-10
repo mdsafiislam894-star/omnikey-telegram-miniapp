@@ -80,7 +80,23 @@
     }
     .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 8px 22px var(--accent-soft); }
     .search-input::placeholder { color: var(--dim); }
-    #btn-quick-settings { width: 40px; height: 40px; border-radius: 14px; }
+    #btn-quick-settings { width: 40px; height: 40px; border-radius: 14px; position: relative; }
+    #btn-quick-settings.filter-active::after {
+      content: ''; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px;
+      border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface-solid);
+    }
+    .vault-filter-panel {
+      margin: -2px 0 11px; padding: 10px 11px; border-radius: 16px;
+      background: var(--surface); border: 1.5px solid var(--border-strong); box-shadow: var(--shadow-card);
+    }
+    .vfp-sec { font-size: 10.5px; font-weight: 800; color: var(--muted); margin: 0 0 5px; letter-spacing: .02em; }
+    .vfp-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+    .vfp-chips:last-child { margin-bottom: 0; }
+    .vfp-chip {
+      padding: 4px 9px; border-radius: 999px; border: 1px solid var(--border-soft);
+      background: var(--surface-subtle); color: var(--text); font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .vfp-chip.active { background: var(--grad-drop); color: #fff; border-color: transparent; box-shadow: 0 4px 10px var(--accent-glow); }
 
     .type-row { display: flex; align-items: center; gap: 7px; margin-bottom: 11px; flex-wrap: wrap; }
     .type-select {
@@ -249,7 +265,7 @@
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               <input id="vault-search" class="search-input" type="text" placeholder="Search vault...">
             </div>
-            <button id="btn-quick-settings" class="btn-icon" title="ইমপোর্ট ও সেটিংস">
+            <button id="btn-quick-settings" class="btn-icon" title="ফিল্টার ও সর্টিং">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
             </button>
           </div>
@@ -261,10 +277,13 @@
               <option value="login">🔐 Logins</option>
               <option value="passkey">🗝️ Passkeys</option>
               <option value="favorite">⭐ Favorites</option>
+              <option value="has2fa">🛡️ Has 2FA</option>
             </select>
             <button id="btn-group-toggle" class="view-chip active" title="ক্যাটাগরি অনুযায়ী সাজান">📂 ক্যাটাগরি</button>
             <span id="sync-status-chip" class="sync-dot">● Unlocked</span>
           </div>
+
+          <div id="vault-filter-panel" class="vault-filter-panel" hidden></div>
 
           <!-- Current Site Suggestions -->
           <div id="current-site-block" hidden>
@@ -549,7 +568,7 @@
   <script src="auth.js?v=1201"></script>
   <script src="health.js?v=1201"></script>
   <script src="importer.js?v=1201"></script>
-  <script src="popup.js?v=1201"></script>
-  <script src="v10-ui.js?v=1201"></script>
+  <script src="popup.js?v=1202"></script>
+  <script src="v10-ui.js?v=1202"></script>
 </body>
 </html>

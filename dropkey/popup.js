@@ -23,6 +23,10 @@
   let currentNav = 'vault';
   let leakMap = {};
   let healthFilter = 'all';
+  let vaultSort = 'default';
+  let vaultCatFilter = 'all';
+  const VAULT_PAGE_SIZE = 35;
+  let vaultRenderLimit = VAULT_PAGE_SIZE;
   const collapsedCats = new Set();
   let authPro2faCache = [];
   let authPro2faTimer = null;
@@ -47,16 +51,38 @@
 
   function findLinkedAuthPro2fa(item) {
     if (!authPro2faCache.length || !item || item.kind === 'passkey') return null;
-    const host = C.extractHost(item.url || item.title || '').toLowerCase();
+    const host = C.extractHost(item.url || item.title || '').toLowerCase().replace(/^www\./, '');
+    const base = host ? (C.getBaseDomain(host) || host) : '';
+    const baseCore = base ? base.split('.')[0] : '';
     const user = String(item.user || item.sub || '').trim().toLowerCase();
     const userLocal = user.includes('@') ? user.split('@')[0] : user;
     let best = null, bestScore = 0;
     for (const c of authPro2faCache) {
-      const hay = `${c.issuer} ${c.name} ${c.domains}`.toLowerCase();
-      let sc = 0;
-      if (host && (hay.includes(host) || (host.split('.')[0].length >= 3 && hay.includes(host.split('.')[0])))) sc += 20;
-      if (user && user.length >= 4 && hay.includes(user)) sc += 50;
-      else if (userLocal && userLocal.length >= 4 && hay.includes(userLocal)) sc += 25;
+      const customDoms = String(c.domains || '').toLowerCase().split(/[\s,;]+/).map(d => d.replace(/^www\./, '').trim()).filter(Boolean);
+      const iss = String(c.issuer || '').trim().toLowerCase();
+      const cName = String(c.name || '').trim().toLowerCase();
+      const isEmailOnlyIss = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(iss);
+      const hasExplicitIss = Boolean(iss && !isEmailOnlyIss);
+      let siteMatch = false;
+      if (customDoms.length > 0) {
+        siteMatch = Boolean(host && customDoms.some(d => host === d || base === d || host.endsWith('.' + d)));
+      } else if (baseCore && baseCore.length >= 2) {
+        const escCore = baseCore.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const rx = baseCore.length <= 4 ? new RegExp(`(^|[^a-z0-9])${escCore}([^a-z0-9]|$)`) : new RegExp(`(^|[^a-z0-9])${escCore}`);
+        if (hasExplicitIss) {
+          siteMatch = rx.test(iss) || (baseCore === 'google' && /\bgmail\b/.test(iss)) || (baseCore === 'gmail' && /\bgoogle\b/.test(iss));
+        } else {
+          const em = isEmailOnlyIss ? iss : cName;
+          const emDom = em.split('@')[1] || '';
+          const emLoc = em.split('@')[0] || '';
+          siteMatch = rx.test(emLoc) || ((baseCore === 'google' || baseCore === 'gmail') && (emDom === 'gmail.com' || emDom === 'googlemail.com'));
+        }
+      }
+      if (!siteMatch) continue;
+      let sc = 20;
+      const userHay = `${iss} ${cName}`.toLowerCase();
+      if (user && user.length >= 4 && userHay.includes(user)) sc += 50;
+      else if (userLocal && userLocal.length >= 4 && userHay.includes(userLocal)) sc += 25;
       if (sc >= 40 && sc > bestScore) { best = c; bestScore = sc; }
     }
     return best;
@@ -323,6 +349,74 @@
     renderVaultTab();
   }
 
+  function renderVaultFilterPanel(availCats = []) {
+    const typeFilter = $('type-filter')?.value || 'all';
+    const isActive = typeFilter !== 'all' || vaultSort !== 'default' || vaultCatFilter !== 'all';
+    const qBtn = $('btn-quick-settings');
+    if (qBtn) qBtn.classList.toggle('filter-active', isActive);
+
+    const panel = $('vault-filter-panel');
+    if (!panel || panel.hidden) return;
+
+    const TYPES = [
+      ['all', 'সব'],
+      ['site', '🌐 এই সাইট'],
+      ['login', '🔐 লগইন'],
+      ['passkey', '🗝️ Passkey'],
+      ['favorite', '⭐ ফেভারিট'],
+      ['has2fa', '🛡️ 2FA যুক্ত'],
+    ];
+    const SORTS = [
+      ['default', 'ডিফল্ট (A–Z)'],
+      ['recent', 'নতুন / সাম্প্রতিক'],
+      ['frequent', 'বেশি ব্যবহৃত'],
+    ];
+
+    panel.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span class="vfp-sec" style="margin:0">🎛️ ভল্ট ফিল্টার ও সর্টিং</span>
+        ${isActive ? '<button type="button" class="vfp-chip" id="vfp-reset" style="padding:2px 8px;color:var(--accent)">↺ রিসেট</button>' : ''}
+      </div>
+      <div class="vfp-chips">
+        ${TYPES.map(([k, lbl]) => `<button type="button" class="vfp-chip ${typeFilter === k ? 'active' : ''}" data-vftype="${k}">${lbl}</button>`).join('')}
+      </div>
+      <div class="vfp-sec">সর্টিং (Sort By)</div>
+      <div class="vfp-chips">
+        ${SORTS.map(([k, lbl]) => `<button type="button" class="vfp-chip ${vaultSort === k ? 'active' : ''}" data-vfsort="${k}">${lbl}</button>`).join('')}
+      </div>
+      ${availCats.length > 1 ? `
+        <div class="vfp-sec">ক্যাটাগরি ফিল্টার</div>
+        <div class="vfp-chips">
+          <button type="button" class="vfp-chip ${vaultCatFilter === 'all' ? 'active' : ''}" data-vfcat="all">সব (${availCats.length})</button>
+          ${availCats.slice(0, 8).map(c => `<button type="button" class="vfp-chip ${vaultCatFilter === c.id ? 'active' : ''}" data-vfcat="${escapeHtml(c.id)}">${c.icon} ${escapeHtml(c.label)}</button>`).join('')}
+        </div>` : ''}
+    `;
+
+    panel.querySelectorAll('[data-vftype]').forEach(b => b.addEventListener('click', () => {
+      $('type-filter').value = b.getAttribute('data-vftype');
+      vaultRenderLimit = VAULT_PAGE_SIZE;
+      renderVaultTab();
+    }));
+    panel.querySelectorAll('[data-vfsort]').forEach(b => b.addEventListener('click', () => {
+      vaultSort = b.getAttribute('data-vfsort');
+      vaultRenderLimit = VAULT_PAGE_SIZE;
+      renderVaultTab();
+    }));
+    panel.querySelectorAll('[data-vfcat]').forEach(b => b.addEventListener('click', () => {
+      vaultCatFilter = b.getAttribute('data-vfcat');
+      vaultRenderLimit = VAULT_PAGE_SIZE;
+      renderVaultTab();
+    }));
+    const rst = panel.querySelector('#vfp-reset');
+    if (rst) rst.addEventListener('click', () => {
+      $('type-filter').value = 'all';
+      vaultSort = 'default';
+      vaultCatFilter = 'all';
+      vaultRenderLimit = VAULT_PAGE_SIZE;
+      renderVaultTab();
+    });
+  }
+
   // ===== TAB 1: VAULT (Smart Categorized + Bitwarden Layout) =====
   function renderVaultTab() {
     const q = ($('vault-search').value || '').trim().toLowerCase();
@@ -330,13 +424,26 @@
     const grouped = Boolean(settings.groupedView) && !q;
 
     const normUser = (u) => String(u || '').trim().toLowerCase();
+    const rawPasskeys = vault.passkeys || [];
+    const pkByBaseUser = new Set();
+    for (const pk of rawPasskeys) {
+      const b = C.getBaseDomain(C.extractHost(pk.rpId || ''));
+      const pu = normUser(pk.userName);
+      if (b && pu) pkByBaseUser.add(`${b}::${pu}`);
+    }
     const passkeyMatchesLogin = (pk, login) => {
       if (!pk || !login) return false;
       if (!C.domainsMatch(pk.rpId, login.url || login.name)) return false;
       const pu = normUser(pk.userName);
       const lu = normUser(login.user);
-      if (pu && lu) return pu === lu;
-      return false;
+      return Boolean(pu && lu && pu === lu);
+    };
+    const fastHasPasskey = (it) => {
+      const lu = normUser(it.user);
+      if (!lu || !rawPasskeys.length) return false;
+      const b = C.getBaseDomain(C.extractHost(it.url || it.name || ''));
+      if (b && pkByBaseUser.has(`${b}::${lu}`)) return true;
+      return rawPasskeys.some(p => passkeyMatchesLogin(p, it));
     };
 
     const logins = (vault.logins || []).map(it => ({
@@ -346,12 +453,12 @@
       sub: it.user || 'No username',
       url: it.url || '',
       favorite: Boolean(it.favorite),
-      hasPasskey: (vault.passkeys || []).some(p => passkeyMatchesLogin(p, it)),
+      hasPasskey: fastHasPasskey(it),
       cat: C.detectCategory(it.url || it.androidPackage, it.name),
       raw: it
     }));
 
-    const passkeys = (vault.passkeys || []).map(pk => ({
+    const passkeys = rawPasskeys.map(pk => ({
       kind: 'passkey',
       id: pk.id,
       title: pk.rpId || pk.rpName || 'Passkey',
@@ -362,6 +469,11 @@
       cat: C.detectCategory(pk.rpId, pk.rpName),
       raw: pk
     }));
+
+    const availCatMap = new Map();
+    for (const l of logins) if (!availCatMap.has(l.cat.id)) availCatMap.set(l.cat.id, l.cat);
+    for (const p of passkeys) if (!availCatMap.has(p.cat.id)) availCatMap.set(p.cat.id, p.cat);
+    renderVaultFilterPanel(Array.from(availCatMap.values()).sort((a, b) => a.order - b.order));
 
     // Current site suggestions
     const siteBlock = $('current-site-block');
@@ -385,6 +497,7 @@
     if (typeFilter === 'login') combined = logins;
     else if (typeFilter === 'passkey') combined = passkeys;
     else if (typeFilter === 'favorite') combined = logins.filter(x => x.favorite);
+    else if (typeFilter === 'has2fa') combined = logins.filter(x => Boolean(x.raw?.totp || findLinkedAuthPro2fa(x)));
     else if (typeFilter === 'site') {
       combined = [
         ...logins.filter(x => activeHost && C.loginMatchesHost(x.raw, activeHost)),
@@ -393,6 +506,10 @@
     } else {
       const standalonePasskeys = passkeys.filter(pk => !(vault.logins || []).some(lg => passkeyMatchesLogin(pk.raw, lg)));
       combined = [...logins, ...standalonePasskeys];
+    }
+
+    if (vaultCatFilter !== 'all') {
+      combined = combined.filter(x => x.cat?.id === vaultCatFilter);
     }
 
     if (q) {
@@ -408,7 +525,13 @@
       );
     }
 
-    combined.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.title.localeCompare(b.title));
+    if (vaultSort === 'recent') {
+      combined.sort((a, b) => Number(b.raw?.updatedAt || b.raw?.createdAt || 0) - Number(a.raw?.updatedAt || a.raw?.createdAt || 0));
+    } else if (vaultSort === 'frequent') {
+      combined.sort((a, b) => (Number(b.raw?.useCount || 0) - Number(a.raw?.useCount || 0)) || (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0));
+    } else {
+      combined.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || a.title.localeCompare(b.title));
+    }
 
     const listEl = $('vault-list');
     if (!combined.length) {
@@ -451,7 +574,7 @@
               <span class="cat-chevron">▾</span>
             </div>
             <div class="cat-body">
-              ${g.items.map(it => buildVaultRowHtml(it, false)).join('')}
+              ${isCol ? '' : g.items.map(it => buildVaultRowHtml(it, false)).join('')}
             </div>
           </div>
         `;
@@ -461,13 +584,42 @@
         head.addEventListener('click', () => {
           const grp = head.closest('.cat-group');
           const id = grp.getAttribute('data-cat');
+          const willExpand = grp.classList.contains('collapsed');
           grp.classList.toggle('collapsed');
-          if (grp.classList.contains('collapsed')) collapsedCats.add(id);
-          else collapsedCats.delete(id);
+          if (willExpand) {
+            collapsedCats.delete(id);
+            const body = grp.querySelector('.cat-body');
+            if (body && !body.children.length) {
+              const gObj = groups.find(x => x.cat.id === id);
+              if (gObj) {
+                body.innerHTML = gObj.items.map(it => buildVaultRowHtml(it, false)).join('');
+                attachFaviconFallbacks(body);
+                bindRowEvents(body);
+                body.querySelectorAll('.dk-live-2fa').forEach(btn => {
+                  btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const code = btn.dataset['2faCode'];
+                    if (code) copyWithFeedback(code, `🔐 2FA কোড ${code} কপি হয়েছে!`);
+                  });
+                });
+              }
+            }
+          } else {
+            collapsedCats.add(id);
+          }
         });
       });
     } else {
-      listEl.innerHTML = combined.map(item => buildVaultRowHtml(item, false)).join('');
+      const limit = q ? combined.length : vaultRenderLimit;
+      const sliced = combined.slice(0, limit);
+      const moreHtml = combined.length > sliced.length
+        ? `<button type="button" class="btn btn-sm btn-glass" id="vault-load-more" style="display:block;margin:8px auto 12px">আরও ${combined.length - sliced.length}টি দেখুন</button>`
+        : '';
+      listEl.innerHTML = sliced.map(item => buildVaultRowHtml(item, false)).join('') + moreHtml;
+      const moreBtn = $('vault-load-more');
+      if (moreBtn) {
+        moreBtn.addEventListener('click', () => { vaultRenderLimit += VAULT_PAGE_SIZE; renderVaultTab(); });
+      }
     }
 
     attachFaviconFallbacks(listEl);
@@ -1028,11 +1180,24 @@
   $('btn-add').addEventListener('click', () => openEditModal(null));
   $('btn-popout').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('dropkey/vault.html') }));
   $('btn-avatar').addEventListener('click', () => { $('account-modal').hidden = false; });
-  $('btn-quick-settings').addEventListener('click', () => { $('account-modal').hidden = false; });
+  $('btn-quick-settings').addEventListener('click', () => {
+    const panel = $('vault-filter-panel');
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) renderVaultTab();
+  });
 
-  $('vault-search').addEventListener('input', renderVaultTab);
-  $('type-filter').addEventListener('change', renderVaultTab);
-  $('pk-search').addEventListener('input', renderPasskeyTab);
+  let vaultSearchTimer = null;
+  $('vault-search').addEventListener('input', () => {
+    clearTimeout(vaultSearchTimer);
+    vaultSearchTimer = setTimeout(() => { vaultRenderLimit = VAULT_PAGE_SIZE; renderVaultTab(); }, 85);
+  });
+  $('type-filter').addEventListener('change', () => { vaultRenderLimit = VAULT_PAGE_SIZE; renderVaultTab(); });
+  let pkSearchTimer = null;
+  $('pk-search').addEventListener('input', () => {
+    clearTimeout(pkSearchTimer);
+    pkSearchTimer = setTimeout(renderPasskeyTab, 85);
+  });
 
   // Health filter boxes
   document.querySelectorAll('.stat-box').forEach(box => {

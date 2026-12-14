@@ -119,13 +119,18 @@ function refreshSyncDot(state) {
 async function syncMailClientIdWithVault() {
   if (!globalThis.chrome?.storage?.local) return;
   const st = await new Promise((r) => chrome.storage.local.get(['clientId'], (d) => r(d || {})));
+  const inTg = Boolean(globalThis.window?.__omnikeyTg?.isTelegram);
+  const localRaw = String(st.clientId || '');
+  // Inside Telegram Mini App (or when using a tg_ inbox), never mix Mail clientIds with Chrome Extension vault.meta.mailClientId
+  if (inTg || localRaw.startsWith('tg_')) return;
   vault.meta = vault.meta || {};
-  if (vault.meta.mailClientId && vault.meta.mailClientId !== st.clientId) {
-    // Cloud vault has a canonical Temp Mail Client ID -> adopt it across all browsers!
-    await new Promise((r) => chrome.storage.local.set({ clientId: vault.meta.mailClientId, activeAddr: '', activeAddrId: '' }, r));
-    chrome.runtime?.sendMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: vault.meta.mailClientId }).catch?.(() => {});
-  } else if (st.clientId && !vault.meta.mailClientId) {
-    vault.meta.mailClientId = st.clientId;
+  const cloudId = String(vault.meta.mailClientId || '').startsWith('tg_') ? '' : String(vault.meta.mailClientId || '');
+  if (cloudId && cloudId !== localRaw) {
+    // Cloud vault has a canonical Extension Temp Mail Client ID -> adopt it across browsers!
+    await new Promise((r) => chrome.storage.local.set({ clientId: cloudId, activeAddr: '', activeAddrId: '' }, r));
+    chrome.runtime?.sendMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: cloudId }).catch?.(() => {});
+  } else if (localRaw && !cloudId) {
+    vault.meta.mailClientId = localRaw;
     saveVault(vault);
   }
 }

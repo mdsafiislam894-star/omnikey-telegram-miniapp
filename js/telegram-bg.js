@@ -18,10 +18,23 @@ function generateClientId() {
 }
 
 async function ensureInitialStorage() {
-  const canonicalId = TEMP_MAIL_CONFIG.defaultClientId || 'ext_dadcdae2840b34deb858e9dd12f42036';
+  const tgInfo = tg();
+  const inTg = Boolean(tgInfo?.isTelegram);
+  const tgUid = tgInfo?.user?.id || globalThis.window?.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+  const tgFallbackId = tgUid ? `tg_${tgUid}` : '';
+  const canonicalId = inTg && tgFallbackId
+    ? tgFallbackId
+    : (TEMP_MAIL_CONFIG.defaultClientId || 'ext_dadcdae2840b34deb858e9dd12f42036');
   const st = await chrome.storage.local.get(['clientId', 'mailClientIdManualAt', 'serverUrl', 'autoCopy', 'notify', 'sound', 'prefDomain', 'activeAddr']);
   const patch = {};
-  if (!st.clientId) patch.clientId = canonicalId;
+  if (!st.clientId || (inTg && tgFallbackId && st.clientId === 'ext_dadcdae2840b34deb858e9dd12f42036' && !st.mailClientIdManualAt)) {
+    patch.clientId = canonicalId;
+    if (st.clientId) {
+      patch.activeAddr = '';
+      patch.activeAddrId = '';
+      patch.recentAddrs = [];
+    }
+  }
   if (!st.serverUrl) patch.serverUrl = DEFAULT_SERVER;
   if (st.autoCopy === undefined) patch.autoCopy = true;
   if (st.notify === undefined) patch.notify = true;
@@ -31,9 +44,10 @@ async function ensureInitialStorage() {
 
   // Auto-align Telegram Mini App clientId with linked bot inbox unless manually overridden
   try {
-    const botStatus = await tg()?.getBotMailAlertStatus?.();
-    if (botStatus?.ok && botStatus.clientId && !st.mailClientIdManualAt && botStatus.clientId !== (patch.clientId || st.clientId)) {
-      await chrome.storage.local.set({ clientId: botStatus.clientId, activeAddr: '', activeAddrId: '' });
+    const botStatus = await tgInfo?.getBotMailAlertStatus?.();
+    const curId = patch.clientId || st.clientId;
+    if (botStatus?.ok && botStatus.clientId && !st.mailClientIdManualAt && botStatus.clientId !== curId) {
+      await chrome.storage.local.set({ clientId: botStatus.clientId, activeAddr: '', activeAddrId: '', recentAddrs: [] });
       window.__omnikeyTgShim?.broadcastRuntimeMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: botStatus.clientId });
     }
   } catch {}

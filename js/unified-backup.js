@@ -126,7 +126,7 @@ export async function buildUnifiedPayload(ctx = {}, opts = {}) {
       authpro: cloneJson(ctx.vault || { v: 1, accounts: [], deleted: {}, trash: [], groups: [], meta: {} }),
       dropkey: cloneJson(dropkeyData, null),
       tempmail: {
-        clientId: String(st.clientId || ''),
+        clientId: String(st.clientId || '').startsWith('tg_') ? '' : String(st.clientId || ''),
         serverUrl: String(st.serverUrl || ''),
         recentAddrs: Array.isArray(st.recentAddrs) ? [...st.recentAddrs] : [],
         siteEmailMap: cloneJson(st.vkSiteMailMap, {}),
@@ -146,7 +146,7 @@ export async function buildUnifiedPayload(ctx = {}, opts = {}) {
       preferences: {
         disabledHosts: Array.isArray(st.omDisabledHosts_v1) ? [...st.omDisabledHosts_v1] : [],
         mfsQuickFill: cloneJson(st.omMfsQuickFill_v1, {}),
-        customClientId: String(st.omCustomClientId_v1 || ''),
+        customClientId: String(st.omCustomClientId_v1 || '').startsWith('tg_') ? '' : String(st.omCustomClientId_v1 || ''),
         login2faMap: cloneJson(st.omLogin2faMap_v1, {}),
         authproPrefs: (() => {
           const s = st.authproSettings || {};
@@ -337,9 +337,12 @@ export async function restoreUnifiedBundle(ctx = {}, decryptedBundle, opts = {})
     const patch = {};
 
     if (p.tempmail) {
-      const keepLocalClient = !(opts.restoreTempMailClientId === true) && Boolean(cur.clientId);
-      if (!keepLocalClient && tm.clientId) {
-        patch.clientId = String(tm.clientId);
+      const inTg = Boolean(globalThis.window?.__omnikeyTg?.isTelegram) || String(cur.clientId || '').startsWith('tg_');
+      const incomingCid = String(tm.clientId || '');
+      const validBrowserCid = incomingCid && !incomingCid.startsWith('tg_');
+      const keepLocalClient = inTg || !(opts.restoreTempMailClientId === true) && Boolean(cur.clientId);
+      if (!keepLocalClient && validBrowserCid) {
+        patch.clientId = incomingCid;
         if (cur.clientId && String(cur.clientId) !== patch.clientId) {
           patch.activeAddr = '';
           patch.activeAddrId = '';

@@ -159,6 +159,7 @@ export function createTempMailController(container) {
     searchQuery: '',
     localReadIds: [],
     liveState: 'connecting',
+    lastEventTs: 0,
     initialized: false,
   };
 
@@ -219,9 +220,11 @@ export function createTempMailController(container) {
   let knownMsgIds = null;
   let fetching = null;
   let lastSig = '';
+  let lastFetchAt = 0;
   const msgSig = (arr) => arr.map((m) => `${m.id}:${m.read ? 1 : 0}`).join('|');
   function fetchMessages(showFeedback = false) {
     if (fetching) return fetching;
+    lastFetchAt = Date.now();
     fetching = doFetchMessages(showFeedback).finally(() => { fetching = null; });
     return fetching;
   }
@@ -243,6 +246,10 @@ export function createTempMailController(container) {
       // keep fullCache fresh & drop entries for deleted mails
       const ids = new Set(incoming.map((m) => m.id));
       for (const k of Array.from(fullCache.keys())) if (!ids.has(k)) fullCache.delete(k);
+      for (const m of incoming) {
+        const ts = Date.parse(String(m.receivedAt || m.createdAt || m.date || '')) || 0;
+        if (ts > (state.lastEventTs || 0)) state.lastEventTs = ts;
+      }
       state.messages = incoming;
       const wasOffline = state.liveState !== 'live';
       if (wasOffline) state.liveState = 'live';
@@ -371,15 +378,17 @@ export function createTempMailController(container) {
 
   let sseRetry = 0;
   function connectSSE() {
-    if (!state.sseToken) return;
+    if (!active || !state.sseToken) return;
     if (state.evtSource) { try { state.evtSource.close(); } catch {} state.evtSource = null; }
     const base = (state.serverUrl || DEFAULT_SERVER).replace(/\/+$/, '');
     try {
-      const es = new EventSource(`${base}/api/events?token=${encodeURIComponent(state.sseToken)}`);
+      const sinceQ = state.lastEventTs ? `&since=${encodeURIComponent(String(state.lastEventTs))}` : '';
+      const es = new EventSource(`${base}/api/events?token=${encodeURIComponent(state.sseToken)}${sinceQ}`);
       state.evtSource = es;
       es.onopen = () => { sseRetry = 0; state.liveState = 'live'; if (active) render(); fetchMessages(false); };
-      es.addEventListener('mail:sync', () => fetchMessages(false));
+      es.addEventListener('mail:sync', () => { state.lastEventTs = Date.now(); fetchMessages(false); });
       const onNew = (e) => {
+        state.lastEventTs = Date.now();
         let d = null;
         try { d = JSON.parse(e.data); } catch {}
         const m = d && (d.message || d.mail || d);
@@ -393,7 +402,7 @@ export function createTempMailController(container) {
         state.evtSource = null;
         fetchMessages(false); // never wait for SSE — poll right away
         sseRetry = Math.min(sseRetry + 1, 5);
-        if (active) setTimeout(connectSSE, Math.min(800 * sseRetry, 5000));
+        if (active) setTimeout(() => { if (active) connectSSE(); }, Math.min(300 * sseRetry, 1500));
       };
     } catch {
       state.liveState = 'offline';
@@ -1198,23 +1207,29 @@ export function createTempMailController(container) {
       const rSet = new Set(state.localReadIds || []);
       state.messages = st.inboxCache.map((m) => (rSet.has(m.id) ? { ...m, read: true } : m));
     }
-    state.clientId = st.clientId || '';
+    const inTg = Boolean(globalThis.window?.__omnikeyTg?.isTelegram);
+    const tgUid = globalThis.window?.__omnikeyTg?.user?.id || globalThis.window?.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+    const tgCid = inTg && tgUid ? `tg_${tgUid}` : '';
+    const isLegacyExtInTg = Boolean(tgCid && st.clientId === 'ext_dadcdae2840b34deb858e9dd12f42036');
+    state.clientId = isLegacyExtInTg ? tgCid : (st.clientId || '');
     state.serverUrl = st.serverUrl || DEFAULT_SERVER;
-    state.activeAddr = st.activeAddr || '';
-    state.activeAddrId = st.activeAddrId || '';
-    state.recentAddrs = st.recentAddrs || [];
+    state.activeAddr = isLegacyExtInTg ? '' : (st.activeAddr || '');
+    state.activeAddrId = isLegacyExtInTg ? '' : (st.activeAddrId || '');
+    state.recentAddrs = isLegacyExtInTg ? [] : (st.recentAddrs || []);
     state.autoCopy = st.autoCopy !== undefined ? st.autoCopy : true;
     state.notify = st.notify !== undefined ? st.notify : true;
     state.sound = st.sound !== undefined ? st.sound : true;
     state.prefDomain = st.prefDomain !== undefined ? st.prefDomain : -1;
 
-    if (!state.clientId) {
-      state.clientId = TEMP_MAIL_CONFIG.defaultClientId || (() => {
-        const bytes = new Uint8Array(16);
-        crypto.getRandomValues(bytes);
-        return 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-      })();
-      await setExtStorage({ clientId: state.clientId });
+    if (!state.clientId || isLegacyExtInTg) {
+      if (!state.clientId) {
+        state.clientId = tgCid || TEMP_MAIL_CONFIG.defaultClientId || (() => {
+          const bytes = new Uint8Array(16);
+          crypto.getRandomValues(bytes);
+          return 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        })();
+      }
+      await setExtStorage({ clientId: state.clientId, ...(isLegacyExtInTg ? { activeAddr: '', activeAddrId: '', recentAddrs: [] } : {}) });
     }
     if (active) render();
 
@@ -1251,8 +1266,11 @@ export function createTempMailController(container) {
 
     clearInterval(state.pollTimer);
     state.pollTimer = setInterval(() => {
-      if (active && !document.hidden) fetchMessages(false);
-    }, state.liveState === 'live' ? 5500 : 2500);
+      if (!active || document.hidden) return;
+      const sseOpen = state.evtSource && state.evtSource.readyState === 1;
+      const minGap = sseOpen ? 10000 : 2000;
+      if (Date.now() - lastFetchAt >= minGap) fetchMessages(false);
+    }, 2000);
     if (!state.visHooked) {
       state.visHooked = true;
       const wake = () => { if (active && !document.hidden) { if (!state.evtSource) connectSSE(); fetchMessages(false); } };
@@ -1286,8 +1304,11 @@ export function createTempMailController(container) {
         if (active && !state.evtSource) connectSSE();
         if (active && !state.pollTimer) {
           state.pollTimer = setInterval(() => {
-            if (active && !document.hidden) fetchMessages(false);
-          }, state.liveState === 'live' ? 5500 : 2500);
+            if (!active || document.hidden) return;
+            const sseOpen = state.evtSource && state.evtSource.readyState === 1;
+            const minGap = sseOpen ? 10000 : 2000;
+            if (Date.now() - lastFetchAt >= minGap) fetchMessages(false);
+          }, 2000);
         }
       }).catch(() => {});
     },

@@ -200,4 +200,44 @@ await t('DropKey auto-lock alarm naming & Safi blank PII-free default profile', 
   assert.equal(st.profile.birthRegistration.en, '');
 });
 
+await t('Mini App TempMail isolation keeps tg_ clientId separate from Chrome Extension backup', async () => {
+  const storeMem = { clientId: 'tg_123456', activeAddr: 'botuser@safix.tech' };
+  const prevChrome = globalThis.chrome;
+  const prevWindow = globalThis.window;
+  globalThis.window = { __omnikeyTg: { isTelegram: true, user: { id: 123456 } } };
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: (keys, cb) => {
+          const out = {};
+          const list = Array.isArray(keys) ? keys : Object.keys(storeMem);
+          for (const k of list) if (k in storeMem) out[k] = structuredClone(storeMem[k]);
+          if (cb) cb(out);
+          return Promise.resolve(out);
+        },
+        set: (obj, cb) => {
+          Object.assign(storeMem, structuredClone(obj));
+          if (cb) cb();
+          return Promise.resolve();
+        },
+      },
+    },
+  };
+  try {
+    const { buildUnifiedPayload, restoreUnifiedBundle } = await import('../js/unified-backup.js');
+    const mockCtx = { vault: { v: 1, accounts: [], deleted: {}, trash: [], groups: [], meta: {} }, onAuthProRestored: () => {} };
+    const { bundle } = await buildUnifiedPayload(mockCtx);
+    assert.equal(bundle.payload.tempmail.clientId, '');
+    await restoreUnifiedBundle(mockCtx, {
+      payload: {
+        tempmail: { clientId: 'ext_dadcdae2840b34deb858e9dd12f42036' },
+      },
+    }, { restoreTempMailClientId: true });
+    assert.equal(storeMem.clientId, 'tg_123456');
+  } finally {
+    globalThis.chrome = prevChrome;
+    globalThis.window = prevWindow;
+  }
+});
+
 console.log(`\n${passed} extension tests passed`);

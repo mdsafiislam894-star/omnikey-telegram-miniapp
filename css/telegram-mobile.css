@@ -8,8 +8,8 @@ html {
   margin: 0 !important;
   padding: 0 !important;
   background:
-    radial-gradient(640px 420px at 15% 10%, var(--t-aur1, rgba(217,119,87,.18)), transparent 65%),
-    radial-gradient(560px 420px at 85% 90%, var(--t-aur2, rgba(236,190,140,.08)), transparent 65%),
+    radial-gradient(640px 420px at 15% 10%, var(--t-aur1, rgba(226,190,115,.18)), transparent 65%),
+    radial-gradient(560px 420px at 85% 90%, var(--t-aur2, rgba(184,135,50,.08)), transparent 65%),
     var(--bg) !important;
 }
 
@@ -245,6 +245,16 @@ html, body {
   filter: blur(6px) !important;
 }
 .overlay, .sheet, .toast, .om-privacy-shield {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:root .list > .card {
+  animation: none !important;
+}
+:root .card:hover, :root .mail-item:hover, :root .af-card:hover {
+  transform: none !important;
+}
+.mail-hero, .af-hero, .audit-hero, .site-bar, .reorder-bar {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }

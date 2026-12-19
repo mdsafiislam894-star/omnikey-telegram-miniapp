@@ -1,0 +1,275 @@
+/* DropKey Vault ← SPECTRA ATELIER (v12.2) — শুধু ডিজাইন; টোকেন আসে ../css/themes.css থেকে */
+:root:root body { font-family: var(--x-font); }
+:root:root :is(.header-title, .login-card h1, .modal-sheet h3, .set-group-title, .cat-head-left) {
+  font-family: var(--x-head-font);
+}
+
+/* কার্ড-ফ্যামিলি */
+:root:root :is(.drop-card, .bw-card, .stat-box, .set-tile, .sync-banner, .score-hero, .login-card, .uri-box) {
+  background: var(--x-card-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: var(--x-rc);
+  box-shadow: var(--x-card-sh);
+}
+:root:root :is(.sync-banner, .score-hero, .login-card) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root:root .bw-card {
+  border-radius: calc(var(--x-rc) - 3px);
+  transition: transform .18s var(--ease), border-color .16s, box-shadow .18s;
+}
+:root:root :is(.bw-card, .stat-box, .set-tile):hover {
+  transform: translateY(var(--x-lift));
+  box-shadow: var(--x-card-sh-h);
+  border-color: var(--x-edge-hi);
+  background: var(--x-card-bg);
+}
+:root:root :is(.drop-card, .bw-card, .stat-box)::after { display: none; }
+:root:root .drop-card::before { opacity: .45; }
+:root:root .site-icon, :root:root .dk-avatar {
+  border-radius: calc(var(--x-rc) * .56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), 0 8px 16px -10px var(--t-sh);
+}
+
+/* বাটন-ফ্যামিলি */
+:root:root .btn {
+  border-radius: var(--x-rb);
+  font-family: var(--x-font);
+  font-weight: var(--x-btn-fw);
+  letter-spacing: var(--x-btn-ls);
+  text-transform: var(--x-btn-tt);
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+  text-shadow: none;
+  transition: transform .22s var(--ease), box-shadow .22s var(--ease), filter .2s;
+}
+:root:root .btn::before {
+  top: 0; left: 0; right: 0; height: 100%; border-radius: 0;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, .34) 48%, transparent 68%);
+  transform: translateX(-125%);
+  transition: transform .68s var(--ease);
+}
+:root:root .btn:hover { transform: translateY(var(--x-lift)); box-shadow: var(--x-btn-sh-h); filter: brightness(1.06); }
+:root:root .btn:hover::before { transform: translateX(125%); }
+:root:root .btn:active { transform: translateY(0) scale(.97); }
+:root:root :is(.btn-glass, .btn-icon) {
+  background: var(--x-btn2-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+  color: var(--text);
+  backdrop-filter: none;
+}
+:root:root .btn-glass { border-radius: var(--x-rb); }
+:root:root .btn-icon { border-radius: var(--x-rs); }
+:root:root .btn-icon.ghost { background: transparent; box-shadow: none; border-color: transparent; }
+:root:root :is(.btn-glass, .btn-icon):hover {
+  color: var(--accent);
+  border-color: var(--x-edge-hi);
+  background: var(--x-btn2-bg);
+}
+:root:root .btn-icon.ghost:hover { background: var(--accent-soft); }
+:root:root .btn-danger {
+  background: linear-gradient(135deg, #f45c76, #b81d3d);
+  color: #fff;
+  border-color: rgba(255, 255, 255, .22);
+}
+:root:root .btn-mint {
+  background: linear-gradient(135deg, #34d399, #0d9478);
+  color: #032118;
+}
+:root:root #btn-quick-settings { border-radius: var(--x-rs); }
+:root:root .view-chip {
+  border-radius: 999px;
+  background: var(--x-pill-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: none;
+  font-weight: 700;
+}
+:root:root .view-chip.active {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .avatar-btn {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-accent) 45%, transparent), var(--x-btn-sh);
+  border-radius: var(--x-rs);
+}
+
+/* ইনপুট */
+:root:root :is(.input, select.input, .search-input, .type-select, #v-search) {
+  border-radius: var(--x-ri);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+  color: var(--text);
+  font-family: var(--x-font);
+}
+:root:root :is(.input, .search-input):focus {
+  border-color: var(--accent);
+  background: var(--x-in-bg);
+  box-shadow: var(--x-in-sh), 0 0 0 3.5px var(--accent-soft), 0 0 22px -6px var(--accent-glow);
+}
+:root:root label.field-label { font-weight: 700; letter-spacing: .03em; }
+
+/* হেডার/ন্যাভ/শিট/মেনু/টগল/টোস্ট */
+:root:root .top-header {
+  backdrop-filter: none;
+  background: color-mix(in srgb, var(--t-bg) 82%, transparent);
+  border-bottom: var(--x-bw) var(--x-bs) var(--x-edge);
+  box-shadow: none;
+}
+:root:root .header-title { letter-spacing: .04em; font-weight: 750; }
+:root:root .nav-btn {
+  border-radius: calc(var(--x-rc) - 6px);
+  font-family: var(--x-font);
+  letter-spacing: var(--x-btn-ls);
+  transition: color .22s, background .22s, transform .22s var(--ease);
+}
+:root:root .side-btn {
+  border-radius: var(--x-rb);
+  font-family: var(--x-font);
+  letter-spacing: var(--x-btn-ls);
+  transition: all .22s var(--ease);
+}
+:root:root .side-btn:hover { background: var(--accent-soft); color: var(--accent); }
+:root:root .side-btn.active, :root:root .nav-btn.active {
+  background: var(--x-btn-bg);
+  color: var(--t-on);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+}
+:root:root .bottom-nav {
+  background: var(--x-dock-bg);
+  border: var(--x-dock-bd);
+  box-shadow: var(--x-dock-sh);
+  border-radius: calc(var(--x-rc) - 2px);
+}
+:root:root .modal-sheet {
+  background: var(--x-sheet-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: calc(var(--x-rc) + 6px);
+  box-shadow: var(--x-card-sh-h), 0 30px 80px -24px var(--t-sh);
+}
+:root:root .ctx-menu {
+  background: var(--t-sheet);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: var(--x-rb);
+  box-shadow: var(--x-card-sh-h);
+}
+:root:root .ctx-item { border-radius: var(--x-rs); }
+:root:root .toast {
+  border-radius: var(--x-rb);
+  border: var(--x-bw) var(--x-bs) color-mix(in srgb, var(--t-accent) 30%, var(--x-edge));
+  box-shadow: var(--x-card-sh-h);
+}
+:root:root .dk-slider { background: var(--x-in-bg); border: var(--x-in-bd); box-shadow: var(--x-in-sh); }
+:root:root .dk-switch input:checked + .dk-slider {
+  background: var(--x-btn-bg);
+  border-color: transparent;
+  box-shadow: 0 0 16px -2px var(--accent-glow);
+}
+:root:root .pill, :root:root .badge-passkey, :root:root .cat-count { border-radius: 999px; }
+:root:root .strength-track { box-shadow: var(--x-in-sh); }
+:root:root .drop-emblem {
+  box-shadow: 0 12px 28px var(--accent-glow), inset 0 -6px 12px rgba(0, 0, 0, .25), inset 0 3px 8px rgba(255, 255, 255, .48);
+}
+
+/* ভল্টের বাকি সব অংশ */
+:root:root :is(.sidebar, .top-bar, .acc-card, .risk-card, .stat-tile, .dash-wrap .drop-card, .login-card) {
+  background: var(--x-card-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: var(--x-rc);
+  box-shadow: var(--x-card-sh);
+}
+:root:root .acc-card { border-radius: calc(var(--x-rc) - 6px); box-shadow: var(--x-btn2-sh); background: var(--x-btn2-bg); }
+:root:root .stat-tile { transition: transform .24s var(--ease), box-shadow .24s var(--ease), border-color .2s; }
+:root:root .stat-tile:hover { transform: translateY(var(--x-lift)); box-shadow: var(--x-card-sh-h); border-color: var(--x-edge-hi); }
+:root:root .stat-tile .n, :root:root .stat-num { font-family: var(--x-head-font); }
+:root:root .stat-box.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--x-card-sh-h); }
+:root:root .fab-add {
+  border-radius: calc(var(--x-rb) + 4px);
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+  text-shadow: none;
+  transition: transform .32s var(--ease), box-shadow .28s;
+}
+:root:root .fab-add:hover { transform: translateY(-3px) rotate(90deg) scale(1.05); box-shadow: var(--x-btn-sh-h); }
+:root:root .score-ring {
+  background: var(--x-btn-bg);
+  color: var(--t-on);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh), 0 0 0 5px var(--accent-soft);
+  border-radius: 50%;
+  text-shadow: none;
+  font-family: var(--x-head-font);
+}
+:root:root .drop-zone {
+  border-radius: var(--x-rc);
+  border: 2px dashed var(--x-edge-hi);
+  background: var(--accent-soft);
+}
+:root:root .toggle-row { border-bottom-style: var(--x-bs); }
+:root:root .empty-box { font-family: var(--x-font); }
+
+/* v10 ডায়ালগ/ফর্ম */
+:root:root .dk-v10-ov { background: color-mix(in srgb, var(--t-bg) 62%, rgba(0, 0, 0, .56)); }
+:root:root .dk-v10-sheet {
+  background: var(--x-sheet-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: calc(var(--x-rc) + 4px);
+  box-shadow: var(--x-card-sh-h), 0 30px 80px -24px var(--t-sh);
+}
+:root:root .dk-v10-head {
+  background: linear-gradient(135deg, var(--accent-soft), transparent);
+  border-bottom: var(--x-bw) var(--x-bs) var(--x-edge);
+}
+:root:root .dk-v10-tabs-bar { background: transparent; border-bottom: var(--x-bw) var(--x-bs) var(--x-edge); }
+:root:root .dk-inp {
+  border-radius: var(--x-ri);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+  font-family: var(--x-font);
+}
+:root:root .dk-inp:focus { border-color: var(--accent); box-shadow: var(--x-in-sh), 0 0 0 3px var(--accent-soft); }
+:root:root .dk-mi-tab { border-radius: min(var(--x-rb), 999px); background: var(--x-pill-bg); border: var(--x-btn2-bd); font-family: var(--x-font); }
+:root:root .dk-mi-tab.on { background: var(--x-btn-bg); border: var(--x-btn-bd); box-shadow: var(--x-btn-sh); color: var(--t-on); }
+:root:root .dk-card-add-btn {
+  border-radius: var(--x-rb);
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+  font-weight: var(--x-btn-fw);
+  letter-spacing: var(--x-btn-ls);
+}
+:root:root .dk-v10-sync-pill { border: 1px solid var(--x-edge); }
+:root:root .dk-swatch { border-radius: var(--x-rs); }
+
+/* ===== ফ্যামিলি-নির্দিষ্ট লাক্সারি রিফাইনমেন্ট ===== */
+:root:is([data-palette="obsidian"], [data-palette="crimson"], [data-palette="rosegold"]) :is(.header-title, .brand-title, .modal-sheet h3) {
+  letter-spacing: .04em;
+}
+:root[data-palette="pearl"] :is(.btn, .btn-glass, .btn-icon):active {
+  box-shadow: inset 4px 4px 8px var(--t-nd), inset -4px -4px 8px var(--t-nl);
+}
+:root[data-palette="pearl"] .view-chip {
+  box-shadow: 4px 4px 9px var(--t-nd), -3px -3px 8px var(--t-nl);
+}
+:root[data-palette="pearl"] .view-chip.active {
+  box-shadow: inset 3px 3px 7px rgba(0, 0, 0, .24);
+}
+:root:is([data-palette="pearl"], [data-palette="titanium"], [data-palette="onyx"]) .orb { display: none; }
+:root[data-palette="onyx"] :is(.side-btn.active, .nav-btn.active, .view-chip.active) {
+  background: var(--t-text);
+  color: var(--t-bg);
+  border-color: var(--t-text);
+  box-shadow: none;
+}
+:root[data-palette="titanium"] :is(.bw-card, .drop-card)::before { opacity: .28; }

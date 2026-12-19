@@ -1,113 +1,509 @@
 /* ==========================================================================
-   OMNIKEY PRO — Theme Atlas (v10.5)
-   ছয়টি থিম × ডার্ক/লাইট = ১২টি লুক। শুধু "--t-*" ইনপুট টোকেন এখানে থাকে;
-   popup, DropKey vault ও Safi profile পেজ — সবাই এই একই ফাইল থেকে রং নেয়।
-
+   SPECTRA ATELIER — Luxury Theme Atlas (v12.2)
+   ১০টি সম্পূর্ণ নতুন লাক্সারি থিম × ডার্ক/লাইট (২০টি বেস্পোক লুক)
    data-theme   = dark | light
-   data-palette = claude | noir | nebula | rose | arctic | forest
-   (data-palette না থাকলে / অচেনা হলে Claude Orange ডিফল্ট)
+   data-palette = obsidian | emerald | sapphire | rosegold | amethyst |
+                  titanium | crimson | pearl | arctic | onyx
+   (অচেনা/পুরোনো/না থাকলে স্বয়ংক্রিয়ভাবে obsidian)
+   Extension popup, DropKey Vault, Safi Profile ও Telegram Mini App — সবাই
+   এই একই ফাইল থেকে রং, টেক্সচার, বর্ডার ও গড়ন নেয়।
    ========================================================================== */
 
 /* ---------- Mode-level tokens (শেয়ার্ড, থিম-নিরপেক্ষ) ---------- */
 :root {
   color-scheme: dark;
-  --t-ok: #3ddba7; --t-warn: #f6c453; --t-danger: #ff7a8a;
-  --t-base: var(--t-text);               /* কার্ড সারফেস যে রঙে মিশবে */
-  --t-sa1: 5%; --t-sa2: 8.5%; --t-sa3: 13%;
-  --t-ba1: 10%; --t-ba2: 21%;
-  --t-hi: rgba(255, 255, 255, .10);       /* কার্ডের ওপরের হাইলাইট */
-  --t-sh: rgba(0, 0, 0, .55);
+  --t-ok: #34d399;
+  --t-warn: #f0be5b;
+  --t-danger: #ff7086;
+  --t-base: var(--t-text);
+  --t-sa1: 4.5%;
+  --t-sa2: 8%;
+  --t-sa3: 12.5%;
+  --t-ba1: 11%;
+  --t-ba2: 22%;
+  --t-hi: rgba(255, 252, 245, .13);
+  --t-sh: rgba(0, 0, 0, .62);
 }
+
 :root[data-theme="light"] {
   color-scheme: light;
-  --t-ok: #0f9f74; --t-warn: #b97a06; --t-danger: #d6334a;
+  --t-ok: #0c7c59;
+  --t-warn: #a66c08;
+  --t-danger: #c82843;
   --t-base: #ffffff;
-  --t-sa1: 62%; --t-sa2: 92%; --t-sa3: 100%;
-  --t-ba1: 9%; --t-ba2: 18%;
+  --t-sa1: 72%;
+  --t-sa2: 94%;
+  --t-sa3: 100%;
+  --t-ba1: 9%;
+  --t-ba2: 18%;
   --t-hi: rgba(255, 255, 255, 1);
-  --t-sh: color-mix(in srgb, var(--t-text) 16%, transparent);
+  --t-sh: color-mix(in srgb, var(--t-text) 14%, transparent);
 }
 
-/* ==========================================================================
-   1) CLAUDE ORANGE — উষ্ণ টেরাকোটা, কাগজ-ক্রিম (ডিফল্ট)
-   ========================================================================== */
-:root, :root[data-palette="claude"] {
-  --t-bg: #1c1b19; --t-sheet: #2a2825; --t-text: #f3efe6; --t-muted: #aaa493;
-  --t-accent: #e5855f; --t-g1: #ee9a74; --t-g2: #cc6240; --t-on: #ffffff;
-  --t-aur1: rgba(217, 119, 87, .22); --t-aur2: rgba(236, 190, 140, .08);
-}
-:root[data-theme="light"], :root[data-theme="light"][data-palette="claude"] {
-  --t-bg: #f4f1ea; --t-sheet: #fffdf8; --t-text: #2b2822; --t-muted: #7a7466;
-  --t-accent: #c4623f; --t-g1: #da7a58; --t-g2: #bb5434; --t-on: #ffffff;
-  --t-aur1: rgba(217, 119, 87, .17); --t-aur2: rgba(240, 196, 140, .22);
-}
-
-/* ==========================================================================
-   2) NOIR GOLD — কালো মখমল, শ্যাম্পেন সোনা (বিলাসী)
-   ========================================================================== */
-:root[data-palette="noir"] {
-  --t-bg: #09090b; --t-sheet: #17171a; --t-text: #f6f0e0; --t-muted: #a59f8e;
-  --t-accent: #e6c06b; --t-g1: #f3d890; --t-g2: #b9892f; --t-on: #1d1504;
-  --t-aur1: rgba(230, 192, 107, .15); --t-aur2: rgba(255, 255, 255, .035);
-}
-:root[data-theme="light"][data-palette="noir"] {
-  --t-bg: #f5f2ea; --t-sheet: #fffefa; --t-text: #1d1a14; --t-muted: #7b7566;
-  --t-accent: #8e6818; --t-g1: #b98a2b; --t-g2: #86600f; --t-on: #ffffff;
-  --t-aur1: rgba(184, 137, 44, .15); --t-aur2: rgba(0, 0, 0, .025);
-}
-
-/* ==========================================================================
-   3) NEBULA — মধ্যরাতের ইন্ডিগো-ভায়োলেট (রহস্যময়)
-   ========================================================================== */
-:root[data-palette="nebula"] {
-  --t-bg: #0c0a1e; --t-sheet: #181437; --t-text: #eeeaff; --t-muted: #a5a0cb;
-  --t-accent: #9d8fff; --t-g1: #8c7bff; --t-g2: #c25ef2; --t-on: #ffffff;
-  --t-aur1: rgba(140, 123, 255, .26); --t-aur2: rgba(226, 92, 242, .12);
-}
-:root[data-theme="light"][data-palette="nebula"] {
-  --t-bg: #f3f0ff; --t-sheet: #ffffff; --t-text: #1f1842; --t-muted: #6e6794;
-  --t-accent: #5b44dc; --t-g1: #6e59f0; --t-g2: #a548df; --t-on: #ffffff;
-  --t-aur1: rgba(110, 89, 240, .15); --t-aur2: rgba(165, 72, 223, .10);
-}
-
-/* ==========================================================================
-   4) ROSÉ — গোলাপি-কোরাল, কোমল ও আধুনিক
-   ========================================================================== */
-:root[data-palette="rose"] {
-  --t-bg: #180d12; --t-sheet: #26141b; --t-text: #ffeff4; --t-muted: #c59cab;
-  --t-accent: #f77ea8; --t-g1: #f76a9b; --t-g2: #ff8d6b; --t-on: #ffffff;
-  --t-aur1: rgba(247, 106, 155, .22); --t-aur2: rgba(255, 141, 107, .09);
-}
-:root[data-theme="light"][data-palette="rose"] {
-  --t-bg: #fff4f7; --t-sheet: #ffffff; --t-text: #3b1623; --t-muted: #8c5c6d;
-  --t-accent: #c92c62; --t-g1: #e0457b; --t-g2: #ef6a5b; --t-on: #ffffff;
-  --t-aur1: rgba(224, 69, 123, .14); --t-aur2: rgba(239, 106, 91, .10);
+/* ---------- ডিফল্ট স্ট্রাকচারাল টোকেন ---------- */
+:root {
+  --t-nl: rgba(255, 250, 242, .06);
+  --t-nd: rgba(0, 0, 0, .48);
+  --x-bs: solid;
+  --x-btn-fs: normal;
+  --x-card-extra: none;
+  --x-rc: 22px;
+  --x-rb: 15px;
+  --x-ri: 14px;
+  --x-rs: 11px;
+  --x-blur: 18px;
+  --x-lift: -2px;
+  --x-bw: 1px;
+  --x-font: "Inter", "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", "Hind Siliguri", "Nirmala UI", sans-serif;
+  --x-code-font: "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --x-head-font: var(--x-font);
+  --x-btn-tt: none;
+  --x-btn-ls: .02em;
+  --x-btn-fw: 700;
+  --x-edge: color-mix(in srgb, var(--t-text) 12%, transparent);
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 58%, transparent);
+  --x-edge-g: none;
+  --x-card-bg: linear-gradient(155deg, color-mix(in srgb, var(--t-base) var(--t-sa3), transparent), color-mix(in srgb, var(--t-base) var(--t-sa1), transparent));
+  --x-card-sh: inset 0 1px 0 var(--t-hi), 0 18px 38px -22px var(--t-sh);
+  --x-card-sh-h: inset 0 1px 0 color-mix(in srgb, var(--t-accent) 28%, var(--t-hi)), 0 24px 44px -20px var(--t-sh), 0 0 0 1px color-mix(in srgb, var(--t-accent) 28%, transparent);
+  --x-btn-bg: linear-gradient(135deg, var(--t-g1), var(--t-g2));
+  --x-btn-bd: 1px solid color-mix(in srgb, var(--t-g1) 46%, rgba(255, 255, 255, .28));
+  --x-btn-sh: inset 0 1px 0 rgba(255, 255, 255, .44), inset 0 -10px 16px -10px rgba(0, 0, 0, .28), 0 12px 26px -12px color-mix(in srgb, var(--t-accent) 56%, transparent);
+  --x-btn-sh-h: inset 0 1px 0 rgba(255, 255, 255, .56), inset 0 -10px 16px -10px rgba(0, 0, 0, .26), 0 16px 32px -12px color-mix(in srgb, var(--t-accent) 72%, transparent);
+  --x-btn2-bg: linear-gradient(180deg, color-mix(in srgb, var(--t-base) var(--t-sa3), transparent), color-mix(in srgb, var(--t-base) var(--t-sa1), transparent));
+  --x-btn2-bd: 1px solid color-mix(in srgb, var(--t-text) 14%, transparent);
+  --x-btn2-sh: inset 0 1px 0 var(--t-hi), 0 6px 16px -12px var(--t-sh);
+  --x-in-bg: color-mix(in srgb, var(--t-base) var(--t-sa1), transparent);
+  --x-in-bd: 1px solid color-mix(in srgb, var(--t-text) 13%, transparent);
+  --x-in-sh: inset 0 2px 5px color-mix(in srgb, var(--t-sh) 26%, transparent);
+  --x-sheet-bg: linear-gradient(180deg, color-mix(in srgb, var(--t-sheet) 92%, var(--t-text) 4%), var(--t-sheet) 52%);
+  --x-dock-bg: color-mix(in srgb, var(--t-sheet) 82%, transparent);
+  --x-dock-bd: 1px solid color-mix(in srgb, var(--t-accent) 20%, color-mix(in srgb, var(--t-text) 12%, transparent));
+  --x-dock-sh: inset 0 1px 0 var(--t-hi), 0 24px 44px -16px var(--t-sh);
+  --x-pill-bg: linear-gradient(180deg, color-mix(in srgb, var(--t-base) var(--t-sa2), transparent), color-mix(in srgb, var(--t-base) var(--t-sa1), transparent));
+  --x-code-bg: linear-gradient(180deg, var(--t-text) 24%, color-mix(in srgb, var(--t-accent) 72%, var(--t-text)));
 }
 
-/* ==========================================================================
-   5) ARCTIC — বরফ-নীল, ঠান্ডা ও ঝকঝকে
-   ========================================================================== */
+/* ---------- 1) OBSIDIAN GOLD (Haute · ডিফল্ট) ---------- */
+:root, :root[data-palette="obsidian"] {
+  --t-bg: #070709;
+  --t-sheet: #111116;
+  --t-text: #f6f1e6;
+  --t-muted: #a49a89;
+  --t-accent: #e2be73;
+  --t-g1: #f3d999;
+  --t-g2: #b88732;
+  --t-on: #1c1203;
+  --t-aur1: rgba(226, 190, 115, .22);
+  --t-aur2: rgba(184, 135, 50, .11);
+}
+:root[data-theme="light"], :root[data-theme="light"][data-palette="obsidian"] {
+  --t-bg: #f7f3ea;
+  --t-sheet: #fffdf9;
+  --t-text: #1c1710;
+  --t-muted: #7d705e;
+  --t-accent: #9a6d1f;
+  --t-g1: #c99a3f;
+  --t-g2: #8a5d14;
+  --t-on: #ffffff;
+  --t-aur1: rgba(201, 154, 63, .16);
+  --t-aur2: rgba(138, 93, 20, .08);
+}
+
+/* ---------- 2) IMPERIAL EMERALD (Jewel) ---------- */
+:root[data-palette="emerald"] {
+  --t-bg: #040d0a;
+  --t-sheet: #0a1b15;
+  --t-text: #eef8f3;
+  --t-muted: #86ab9b;
+  --t-accent: #34d399;
+  --t-g1: #3de2a8;
+  --t-g2: #0d8a68;
+  --t-on: #031d14;
+  --t-aur1: rgba(52, 211, 153, .24);
+  --t-aur2: rgba(226, 190, 115, .10);
+}
+:root[data-theme="light"][data-palette="emerald"] {
+  --t-bg: #edf6f1;
+  --t-sheet: #ffffff;
+  --t-text: #0c241b;
+  --t-muted: #537668;
+  --t-accent: #0c7c59;
+  --t-g1: #149c72;
+  --t-g2: #086145;
+  --t-on: #ffffff;
+  --t-aur1: rgba(20, 156, 114, .16);
+  --t-aur2: rgba(201, 154, 63, .10);
+}
+
+/* ---------- 3) MIDNIGHT SAPPHIRE (Horology) ---------- */
+:root[data-palette="sapphire"] {
+  --t-bg: #050a18;
+  --t-sheet: #0c152b;
+  --t-text: #edf3ff;
+  --t-muted: #8d9ec4;
+  --t-accent: #6da8ff;
+  --t-g1: #82b8ff;
+  --t-g2: #3668e0;
+  --t-on: #05132e;
+  --t-aur1: rgba(109, 168, 255, .24);
+  --t-aur2: rgba(54, 104, 224, .14);
+}
+:root[data-theme="light"][data-palette="sapphire"] {
+  --t-bg: #eef3fb;
+  --t-sheet: #ffffff;
+  --t-text: #0e1b38;
+  --t-muted: #5a6c94;
+  --t-accent: #1f54cc;
+  --t-g1: #376ee8;
+  --t-g2: #1640a8;
+  --t-on: #ffffff;
+  --t-aur1: rgba(55, 110, 232, .15);
+  --t-aur2: rgba(22, 64, 168, .09);
+}
+
+/* ---------- 4) CHAMPAGNE ROSÉ (Atelier) ---------- */
+:root[data-palette="rosegold"] {
+  --t-bg: #120b0e;
+  --t-sheet: #1f1419;
+  --t-text: #fcf0ec;
+  --t-muted: #c29ea3;
+  --t-accent: #eba59c;
+  --t-g1: #f5beb4;
+  --t-g2: #c46e78;
+  --t-on: #260e12;
+  --t-aur1: rgba(235, 165, 156, .22);
+  --t-aur2: rgba(196, 110, 120, .14);
+}
+:root[data-theme="light"][data-palette="rosegold"] {
+  --t-bg: #fbf2f0;
+  --t-sheet: #fffbfa;
+  --t-text: #2e141c;
+  --t-muted: #8b626c;
+  --t-accent: #b84a5e;
+  --t-g1: #d4677b;
+  --t-g2: #9c3449;
+  --t-on: #ffffff;
+  --t-aur1: rgba(212, 103, 123, .15);
+  --t-aur2: rgba(235, 165, 156, .16);
+}
+
+/* ---------- 5) ROYAL AMETHYST (Jewel) ---------- */
+:root[data-palette="amethyst"] {
+  --t-bg: #090614;
+  --t-sheet: #140e29;
+  --t-text: #f3efff;
+  --t-muted: #a294c9;
+  --t-accent: #b794ff;
+  --t-g1: #c4a2ff;
+  --t-g2: #7c4dff;
+  --t-on: #150733;
+  --t-aur1: rgba(183, 148, 255, .25);
+  --t-aur2: rgba(124, 77, 255, .15);
+}
+:root[data-theme="light"][data-palette="amethyst"] {
+  --t-bg: #f3effc;
+  --t-sheet: #ffffff;
+  --t-text: #1e113b;
+  --t-muted: #6d5c94;
+  --t-accent: #6638d9;
+  --t-g1: #8255f2;
+  --t-g2: #5124bf;
+  --t-on: #ffffff;
+  --t-aur1: rgba(130, 85, 242, .16);
+  --t-aur2: rgba(183, 148, 255, .14);
+}
+
+/* ---------- 6) BRUSHED TITANIUM (Monolith) ---------- */
+:root[data-palette="titanium"] {
+  --t-bg: #0c0d10;
+  --t-sheet: #16181d;
+  --t-text: #f2f3f5;
+  --t-muted: #9397a3;
+  --t-accent: #d4c5b2;
+  --t-g1: #e5d8c8;
+  --t-g2: #9d9489;
+  --t-on: #141312;
+  --t-aur1: rgba(212, 197, 178, .13);
+  --t-aur2: rgba(255, 255, 255, .04);
+}
+:root[data-theme="light"][data-palette="titanium"] {
+  --t-bg: #ecedef;
+  --t-sheet: #fafafb;
+  --t-text: #17181c;
+  --t-muted: #6a6d78;
+  --t-accent: #32353f;
+  --t-g1: #454957;
+  --t-g2: #1e2028;
+  --t-on: #ffffff;
+  --t-aur1: rgba(50, 53, 63, .08);
+  --t-aur2: rgba(0, 0, 0, .03);
+}
+
+/* ---------- 7) BORDEAUX NOIR (Haute) ---------- */
+:root[data-palette="crimson"] {
+  --t-bg: #100508;
+  --t-sheet: #1d0b11;
+  --t-text: #fcefe9;
+  --t-muted: #be959b;
+  --t-accent: #f0657e;
+  --t-g1: #ff7b92;
+  --t-g2: #a81c3c;
+  --t-on: #ffffff;
+  --t-aur1: rgba(240, 101, 126, .24);
+  --t-aur2: rgba(226, 190, 115, .10);
+}
+:root[data-theme="light"][data-palette="crimson"] {
+  --t-bg: #faf0f1;
+  --t-sheet: #fffcfc;
+  --t-text: #330c15;
+  --t-muted: #8a545e;
+  --t-accent: #9e1c3a;
+  --t-g1: #bf284b;
+  --t-g2: #7d112b;
+  --t-on: #ffffff;
+  --t-aur1: rgba(191, 40, 75, .15);
+  --t-aur2: rgba(201, 154, 63, .10);
+}
+
+/* ---------- 8) SILK CASHMERE (Sculpted) ---------- */
+:root[data-palette="pearl"] {
+  --t-bg: #191716;
+  --t-sheet: #221f1d;
+  --t-text: #f4eee7;
+  --t-muted: #a59b91;
+  --t-accent: #d8b28a;
+  --t-g1: #e5c49f;
+  --t-g2: #a97c50;
+  --t-on: #21150a;
+  --t-aur1: rgba(216, 178, 138, .12);
+  --t-aur2: rgba(255, 255, 255, .03);
+  --t-nl: rgba(255, 250, 242, .06);
+  --t-nd: rgba(0, 0, 0, .48);
+}
+:root[data-theme="light"][data-palette="pearl"] {
+  --t-bg: #efeae2;
+  --t-sheet: #f7f3ec;
+  --t-text: #29221c;
+  --t-muted: #7c7166;
+  --t-accent: #8f5e34;
+  --t-g1: #b07a49;
+  --t-g2: #754922;
+  --t-on: #ffffff;
+  --t-aur1: rgba(255, 250, 244, .75);
+  --t-aur2: rgba(195, 175, 152, .25);
+  --t-nl: #fffcf7;
+  --t-nd: #d4c8b8;
+}
+
+/* ---------- 9) GLACIER CRYSTAL (Crystal) ---------- */
 :root[data-palette="arctic"] {
-  --t-bg: #07131b; --t-sheet: #0f212c; --t-text: #e7f7fd; --t-muted: #90b6c6;
-  --t-accent: #3fcbee; --t-g1: #46d2f2; --t-g2: #4a9bf5; --t-on: #04202c;
-  --t-aur1: rgba(63, 203, 238, .20); --t-aur2: rgba(74, 155, 245, .12);
+  --t-bg: #040d14;
+  --t-sheet: #0b1b26;
+  --t-text: #eaf9ff;
+  --t-muted: #86afc2;
+  --t-accent: #5cd6f5;
+  --t-g1: #6ee4ff;
+  --t-g2: #2389d9;
+  --t-on: #031d2b;
+  --t-aur1: rgba(92, 214, 245, .24);
+  --t-aur2: rgba(35, 137, 217, .16);
 }
 :root[data-theme="light"][data-palette="arctic"] {
-  --t-bg: #eef8fc; --t-sheet: #ffffff; --t-text: #0d2733; --t-muted: #5a7c8c;
-  --t-accent: #0b78a3; --t-g1: #1597c6; --t-g2: #2563d8; --t-on: #ffffff;
-  --t-aur1: rgba(21, 151, 198, .15); --t-aur2: rgba(37, 99, 216, .09);
+  --t-bg: #edf7fc;
+  --t-sheet: #ffffff;
+  --t-text: #092230;
+  --t-muted: #50778a;
+  --t-accent: #0b74a8;
+  --t-g1: #1893cc;
+  --t-g2: #09598c;
+  --t-on: #ffffff;
+  --t-aur1: rgba(24, 147, 204, .16);
+  --t-aur2: rgba(92, 214, 245, .14);
+}
+
+/* ---------- 10) PURE ONYX OLED (Monolith) ---------- */
+:root[data-palette="onyx"] {
+  --t-bg: #000000;
+  --t-sheet: #0c0c0f;
+  --t-text: #fafafa;
+  --t-muted: #8a8a94;
+  --t-accent: #f0f0f5;
+  --t-g1: #ffffff;
+  --t-g2: #bdbdc9;
+  --t-on: #09090b;
+  --t-aur1: rgba(255, 255, 255, .07);
+  --t-aur2: rgba(255, 255, 255, .02);
+}
+:root[data-theme="light"][data-palette="onyx"] {
+  --t-bg: #f4f4f6;
+  --t-sheet: #ffffff;
+  --t-text: #0c0c0f;
+  --t-muted: #6d6d78;
+  --t-accent: #141418;
+  --t-g1: #26262e;
+  --t-g2: #09090c;
+  --t-on: #ffffff;
+  --t-aur1: rgba(20, 20, 24, .06);
+  --t-aur2: rgba(0, 0, 0, .02);
 }
 
 /* ==========================================================================
-   6) FOREST — গভীর বন, সবুজ-জলপাই (শান্ত)
+   লাক্সারি থিম-ফ্যামিলি স্ট্রাকচারাল টোকেন
    ========================================================================== */
-:root[data-palette="forest"] {
-  --t-bg: #08120d; --t-sheet: #102019; --t-text: #e9f4ed; --t-muted: #94b4a1;
-  --t-accent: #52d58f; --t-g1: #4bd18a; --t-g2: #a6d046; --t-on: #05210f;
-  --t-aur1: rgba(75, 209, 138, .18); --t-aur2: rgba(166, 208, 70, .09);
+
+/* — HAUTE (obsidian, crimson): ডাবল মেটালিক ফ্রেম, সেরিফ ডিসপ্লে, গোল্ড শিন — */
+:root, :root[data-palette="obsidian"], :root[data-palette="crimson"] {
+  --x-rc: 20px;
+  --x-rb: 13px;
+  --x-ri: 13px;
+  --x-rs: 10px;
+  --x-blur: 18px;
+  --x-head-font: "Playfair Display", "Didot", "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif Bengali", serif;
+  --x-btn-ls: .04em;
+  --x-btn-fw: 700;
+  --x-edge: color-mix(in srgb, var(--t-accent) 34%, color-mix(in srgb, var(--t-text) 10%, transparent));
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 72%, transparent);
+  --x-edge-g: none;
+  --x-card-bg: linear-gradient(150deg, color-mix(in srgb, var(--t-accent) 8%, var(--t-sheet)), color-mix(in srgb, var(--t-sheet) 96%, var(--t-bg)));
+  --x-card-sh: inset 0 1px 0 color-mix(in srgb, var(--t-accent) 24%, rgba(255, 255, 255, .10)), inset 0 0 0 3.5px color-mix(in srgb, var(--t-sheet) 88%, transparent), inset 0 0 0 4.5px color-mix(in srgb, var(--t-accent) 16%, transparent), 0 20px 40px -22px var(--t-sh);
+  --x-card-sh-h: inset 0 1px 0 color-mix(in srgb, var(--t-accent) 40%, rgba(255, 255, 255, .16)), inset 0 0 0 3.5px color-mix(in srgb, var(--t-sheet) 88%, transparent), inset 0 0 0 4.5px color-mix(in srgb, var(--t-accent) 42%, transparent), 0 26px 48px -20px var(--t-sh), 0 0 28px -14px color-mix(in srgb, var(--t-accent) 45%, transparent);
+  --x-btn-bd: 1px solid color-mix(in srgb, var(--t-g1) 78%, #fff);
+  --x-btn-sh: inset 0 1.5px 0 rgba(255, 255, 255, .48), inset 0 -1px 0 rgba(0, 0, 0, .25), 0 14px 26px -12px color-mix(in srgb, var(--t-accent) 65%, transparent);
+  --x-btn2-bd: 1px solid color-mix(in srgb, var(--t-accent) 28%, color-mix(in srgb, var(--t-text) 10%, transparent));
+  --x-sheet-bg: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 7%, var(--t-sheet)), var(--t-sheet) 48%);
+  --x-dock-bd: 1px solid color-mix(in srgb, var(--t-accent) 30%, transparent);
+  --x-code-bg: linear-gradient(180deg, color-mix(in srgb, var(--t-accent) 30%, var(--t-text)) 12%, var(--t-accent) 95%);
 }
-:root[data-theme="light"][data-palette="forest"] {
-  --t-bg: #eff6f0; --t-sheet: #ffffff; --t-text: #14291b; --t-muted: #5d7867;
-  --t-accent: #1b7a47; --t-g1: #24985b; --t-g2: #5f9b1f; --t-on: #ffffff;
-  --t-aur1: rgba(36, 152, 91, .14); --t-aur2: rgba(95, 155, 31, .10);
+:root[data-theme="light"]:is([data-palette="obsidian"], [data-palette="crimson"]),
+:root[data-theme="light"]:not([data-palette]) {
+  --x-edge: color-mix(in srgb, var(--t-accent) 26%, color-mix(in srgb, var(--t-text) 8%, transparent));
+  --x-card-bg: linear-gradient(155deg, #ffffff, color-mix(in srgb, var(--t-bg) 52%, #ffffff));
+  --x-card-sh: inset 0 1px 0 #fff, inset 0 0 0 3.5px rgba(255, 255, 255, .86), inset 0 0 0 4.5px color-mix(in srgb, var(--t-accent) 16%, transparent), 0 16px 34px -20px var(--t-sh);
+  --x-card-sh-h: inset 0 1px 0 #fff, inset 0 0 0 3.5px rgba(255, 255, 255, .9), inset 0 0 0 4.5px color-mix(in srgb, var(--t-accent) 36%, transparent), 0 22px 42px -18px var(--t-sh);
+}
+
+/* — JEWEL & CRYSTAL (emerald, amethyst, arctic): রিফ্র্যাকশন গ্রেডিয়েন্ট বর্ডার — */
+:root[data-palette="emerald"], :root[data-palette="amethyst"], :root[data-palette="arctic"] {
+  --x-rc: 22px;
+  --x-rb: 15px;
+  --x-ri: 14px;
+  --x-rs: 11px;
+  --x-blur: 22px;
+  --x-edge: color-mix(in srgb, var(--t-accent) 24%, transparent);
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 66%, transparent);
+  --x-edge-g: linear-gradient(140deg, color-mix(in srgb, #fff 36%, transparent), color-mix(in srgb, var(--t-g1) 42%, transparent) 38%, color-mix(in srgb, var(--t-g2) 34%, transparent));
+  --x-card-bg: linear-gradient(155deg, color-mix(in srgb, var(--t-g1) 9%, var(--t-sheet)), color-mix(in srgb, var(--t-sheet) 94%, var(--t-bg)));
+  --x-dock-bd: 1px solid color-mix(in srgb, var(--t-accent) 28%, transparent);
+  --x-code-bg: linear-gradient(180deg, var(--t-text) 16%, color-mix(in srgb, var(--t-accent) 82%, var(--t-text)));
+}
+:root[data-theme="light"]:is([data-palette="emerald"], [data-palette="amethyst"], [data-palette="arctic"]) {
+  --x-edge-g: linear-gradient(140deg, #fff, color-mix(in srgb, var(--t-g1) 34%, transparent) 44%, color-mix(in srgb, var(--t-g2) 26%, transparent));
+  --x-card-bg: linear-gradient(155deg, #ffffff, color-mix(in srgb, var(--t-bg) 45%, #ffffff));
+}
+
+/* — ATELIER (rosegold): সাটিন কাউচার, সেরিফ, সফট ২৪px রাউন্ডিং — */
+:root[data-palette="rosegold"] {
+  --x-rc: 24px;
+  --x-rb: 17px;
+  --x-ri: 15px;
+  --x-rs: 12px;
+  --x-blur: 20px;
+  --x-head-font: "Playfair Display", "Didot", "Palatino Linotype", Georgia, "Noto Serif Bengali", serif;
+  --x-btn-ls: .03em;
+  --x-edge: color-mix(in srgb, var(--t-accent) 28%, transparent);
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 64%, transparent);
+  --x-edge-g: linear-gradient(150deg, color-mix(in srgb, #fff 30%, transparent), color-mix(in srgb, var(--t-g1) 38%, transparent) 45%, color-mix(in srgb, var(--t-g2) 32%, transparent));
+  --x-card-bg: linear-gradient(160deg, color-mix(in srgb, var(--t-accent) 9%, var(--t-sheet)), var(--t-sheet));
+  --x-code-bg: linear-gradient(180deg, var(--t-text) 14%, color-mix(in srgb, var(--t-accent) 85%, var(--t-text)));
+}
+:root[data-theme="light"][data-palette="rosegold"] {
+  --x-card-bg: linear-gradient(160deg, #fffdfb, color-mix(in srgb, var(--t-bg) 48%, #ffffff));
+}
+
+/* — HOROLOGY (sapphire): সুইস প্রিসিশন, ক্রিস্প ১৮px বেজেল — */
+:root[data-palette="sapphire"] {
+  --x-rc: 18px;
+  --x-rb: 12px;
+  --x-ri: 12px;
+  --x-rs: 9px;
+  --x-blur: 18px;
+  --x-btn-ls: .04em;
+  --x-btn-fw: 750;
+  --x-edge: color-mix(in srgb, var(--t-accent) 24%, color-mix(in srgb, var(--t-text) 10%, transparent));
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 68%, transparent);
+  --x-card-bg: linear-gradient(160deg, color-mix(in srgb, var(--t-accent) 7%, var(--t-sheet)), var(--t-sheet));
+  --x-card-sh: inset 0 1px 0 rgba(255, 255, 255, .14), 0 18px 36px -22px var(--t-sh);
+  --x-code-bg: linear-gradient(180deg, #ffffff 20%, var(--t-accent) 100%);
+}
+:root[data-theme="light"][data-palette="sapphire"] {
+  --x-code-bg: linear-gradient(180deg, var(--t-text) 20%, var(--t-accent) 100%);
+}
+
+/* — SCULPTED (pearl): রিফাইন্ড কাশ্মীর সিল্ক রিলিফ + ক্রিস্প সিল্ক রিম — */
+:root[data-palette="pearl"] {
+  --x-rc: 24px;
+  --x-rb: 16px;
+  --x-ri: 15px;
+  --x-rs: 12px;
+  --x-blur: 0px;
+  --x-lift: -1.5px;
+  --x-edge: color-mix(in srgb, var(--t-accent) 18%, color-mix(in srgb, var(--t-text) 8%, transparent));
+  --x-edge-hi: color-mix(in srgb, var(--t-accent) 56%, transparent);
+  --x-card-bg: var(--t-sheet);
+  --x-card-sh: 7px 7px 16px var(--t-nd), -6px -6px 14px var(--t-nl), inset 0 1px 0 var(--t-hi);
+  --x-card-sh-h: 10px 10px 22px var(--t-nd), -8px -8px 18px var(--t-nl), inset 0 1px 0 var(--t-hi);
+  --x-btn-sh: 5px 5px 12px color-mix(in srgb, var(--t-nd) 88%, transparent), -4px -4px 10px var(--t-nl), inset 0 1px 0 rgba(255, 255, 255, .4);
+  --x-btn-sh-h: 7px 7px 16px var(--t-nd), -5px -5px 12px var(--t-nl), inset 0 1px 0 rgba(255, 255, 255, .48);
+  --x-btn2-bg: var(--t-sheet);
+  --x-btn2-bd: 1px solid color-mix(in srgb, var(--t-text) 8%, transparent);
+  --x-btn2-sh: 4px 4px 10px var(--t-nd), -3px -3px 8px var(--t-nl), inset 0 1px 0 var(--t-hi);
+  --x-in-bg: var(--t-sheet);
+  --x-in-bd: 1px solid color-mix(in srgb, var(--t-text) 7%, transparent);
+  --x-in-sh: inset 4px 4px 8px var(--t-nd), inset -4px -4px 8px var(--t-nl);
+  --x-sheet-bg: var(--t-sheet);
+  --x-dock-bg: var(--t-sheet);
+  --x-dock-bd: 1px solid color-mix(in srgb, var(--t-accent) 18%, transparent);
+  --x-dock-sh: 8px 8px 20px var(--t-nd), -6px -6px 16px var(--t-nl), inset 0 1px 0 var(--t-hi);
+  --x-pill-bg: var(--t-sheet);
+  --x-code-bg: linear-gradient(180deg, var(--t-text), color-mix(in srgb, var(--t-accent) 80%, var(--t-text)));
+}
+
+/* — MONOLITH (titanium, onyx): মেশিনড অ্যালয় / Leica পিওর OLED — */
+:root[data-palette="titanium"], :root[data-palette="onyx"] {
+  --x-rc: 16px;
+  --x-rb: 999px;
+  --x-ri: 12px;
+  --x-rs: 10px;
+  --x-blur: 14px;
+  --x-lift: -1.5px;
+  --x-btn-ls: .02em;
+  --x-btn-fw: 700;
+  --x-edge: color-mix(in srgb, var(--t-text) 14%, transparent);
+  --x-edge-hi: color-mix(in srgb, var(--t-text) 40%, transparent);
+  --x-edge-g: none;
+  --x-card-bg: var(--t-sheet);
+  --x-card-sh: inset 0 1px 0 rgba(255, 255, 255, .10), 0 14px 30px -20px var(--t-sh);
+  --x-card-sh-h: inset 0 1px 0 rgba(255, 255, 255, .18), 0 20px 38px -18px var(--t-sh);
+  --x-btn-bg: linear-gradient(180deg, var(--t-g1), var(--t-g2));
+  --x-btn-bd: 1px solid color-mix(in srgb, var(--t-text) 20%, transparent);
+  --x-btn-sh: inset 0 1px 0 rgba(255, 255, 255, .36), 0 8px 20px -10px color-mix(in srgb, var(--t-sh) 70%, transparent);
+  --x-btn-sh-h: inset 0 1px 0 rgba(255, 255, 255, .48), 0 12px 26px -10px color-mix(in srgb, var(--t-sh) 85%, transparent);
+  --x-btn2-bg: color-mix(in srgb, var(--t-text) 5%, var(--t-sheet));
+  --x-btn2-bd: 1px solid color-mix(in srgb, var(--t-text) 13%, transparent);
+  --x-btn2-sh: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --x-in-bg: color-mix(in srgb, var(--t-text) 4%, var(--t-sheet));
+  --x-in-bd: 1px solid color-mix(in srgb, var(--t-text) 12%, transparent);
+  --x-in-sh: none;
+  --x-sheet-bg: var(--t-sheet);
+  --x-dock-bg: color-mix(in srgb, var(--t-sheet) 92%, transparent);
+  --x-dock-bd: 1px solid color-mix(in srgb, var(--t-text) 15%, transparent);
+  --x-dock-sh: inset 0 1px 0 rgba(255, 255, 255, .10), 0 22px 44px -16px var(--t-sh);
+  --x-pill-bg: color-mix(in srgb, var(--t-text) 4%, var(--t-sheet));
+  --x-code-bg: linear-gradient(180deg, var(--t-text), color-mix(in srgb, var(--t-text) 80%, var(--t-muted)));
+}
+:root[data-theme="light"]:is([data-palette="titanium"], [data-palette="onyx"]) {
+  --x-card-sh: inset 0 1px 0 #fff, 0 1px 3px rgba(0, 0, 0, .04), 0 12px 28px -18px var(--t-sh);
+  --x-card-sh-h: inset 0 1px 0 #fff, 0 2px 6px rgba(0, 0, 0, .06), 0 18px 34px -16px var(--t-sh);
+  --x-dock-sh: inset 0 1px 0 #fff, 0 18px 40px -16px var(--t-sh);
 }

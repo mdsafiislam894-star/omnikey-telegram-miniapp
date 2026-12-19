@@ -27,7 +27,7 @@ const PALETTE_LABELS = Object.fromEntries(THEMES.map((t) => [t.id, t.name]));
 const SETTINGS_KEY = 'authpro.settings.v1';
 const settings = {
   theme: 'auto',
-  palette: 'claude',
+  palette: 'obsidian',
   hideCodes: false,
   autoCopy: true,
   showNextCode: true,
@@ -53,7 +53,7 @@ function resolvedTheme() {
 }
 
 function resolvedPalette() {
-  return PALETTE_ORDER.includes(settings.palette) ? settings.palette : 'claude';
+  return PALETTE_ORDER.includes(settings.palette) ? settings.palette : 'obsidian';
 }
 
 function syncAuthLockStorage({ unlocked = null } = {}) {

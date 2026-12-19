@@ -1,0 +1,654 @@
+/* ==========================================================================
+   SPECTRA ATELIER — Haute Luxury Presentation Layer (v12.2)
+   শুধু ডিজাইন। ক্লাস/আইডি/JS অপরিবর্তিত। লোড ক্রম:
+   style.css → premium.css → themes.css → luxe.css → prestige.css
+   সব মান আসে themes.css-এর --t-* ও --x-* টোকেন থেকে।
+   ========================================================================== */
+
+/* ---------- ১. টাইপোগ্রাফি ও প্রিমিয়াম পটভূমি ---------- */
+:root:root body {
+  font-family: var(--x-font);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+:root:root :is(.brand-name, .sheet h3, .empty h3, .lock-box h2, .section-head, .issuer) {
+  font-family: var(--x-head-font);
+}
+:root:root :is(.code, .tm-hero-addr, .mail-addr, .next-code, .nx-pw-val, .nx-rc-code, .nx-rc-num, .secret) {
+  font-family: var(--x-code-font);
+}
+
+/* ---------- ২. টপবার ও ব্র্যান্ড এমব্লেম ---------- */
+:root:root .topbar {
+  padding: 10px 12px 8px !important;
+  gap: 8px !important;
+}
+:root:root .brand-logo {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: calc(var(--x-rs) + 1px) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-accent) 42%, transparent), 0 8px 20px -6px var(--glow) !important;
+}
+:root:root .brand-name {
+  font-size: 15.5px;
+  font-weight: 800;
+  letter-spacing: .2em;
+  background: linear-gradient(125deg, var(--t-text) 5%, var(--t-accent) 55%, var(--t-g1) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root:root .top-actions {
+  padding: 3px;
+  gap: 2px;
+  border-radius: calc(var(--x-rb) + 4px);
+  background: var(--x-pill-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+}
+:root:root .topbar .icon-btn {
+  width: 31px !important;
+  height: 31px !important;
+  border-radius: var(--x-rs) !important;
+  transition: transform .22s var(--ease-out), background .2s, color .2s, box-shadow .2s;
+}
+:root:root .topbar .icon-btn:hover {
+  transform: translateY(-1px);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--t-accent) 14%, transparent);
+  box-shadow: 0 6px 14px -8px var(--glow);
+}
+:root:root #menuBtn {
+  background: var(--x-btn-bg);
+  color: var(--t-on);
+  box-shadow: var(--x-btn-sh);
+  border: 0;
+}
+:root:root #menuBtn:hover {
+  background: var(--x-btn-bg);
+  color: var(--t-on);
+  filter: brightness(1.08);
+}
+
+/* ---------- ৩. কার্ড-ফ্যামিলি (সব কার্ডে একই লাক্সারি ক্রাফট) ---------- */
+:root:root :is(.card, .mail-hero, .af-card, .af-status, .alias-row, .mail-item, .bridge-card, .check-item, .stat-card,
+  .profile-card, .doc-card, .audit-hero, .af-hero, .tm-msg-card, .site-bar, .reorder-bar) {
+  position: relative;
+  background: var(--x-card-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: var(--x-rc);
+  box-shadow: var(--x-card-sh);
+  transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out), border-color .2s, background .2s;
+}
+:root:root :is(.mail-hero, .af-hero, .audit-hero, .site-bar, .reorder-bar) {
+  backdrop-filter: blur(var(--x-blur)) saturate(1.25);
+  -webkit-backdrop-filter: blur(var(--x-blur)) saturate(1.25);
+}
+/* Jewel/Crystal/Atelier: গ্রেডিয়েন্ট হেয়ারলাইন রিফ্র্যাকশন রিম */
+:root:root :is(.card, .mail-hero, .af-card, .profile-card, .doc-card, .audit-hero, .af-hero)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: var(--x-edge-g);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+:root:root .card::after { z-index: 0; }
+:root:root .card:hover, :root:root :is(.mail-item, .af-card, .doc-card, .profile-card):hover {
+  transform: translateY(var(--x-lift));
+  box-shadow: var(--x-card-sh-h);
+  border-color: var(--x-edge-hi);
+}
+:root:root .card:active { transform: translateY(0) scale(.988); }
+:root:root .card.copied { border-color: var(--ok); }
+:root:root .card::before {
+  width: 3.5px;
+  border-radius: 0 4px 4px 0;
+  inset: 14px auto 14px 0;
+  background: var(--grad);
+}
+:root:root .card:hover::before { opacity: 1; box-shadow: 0 0 14px var(--glow); }
+:root:root .list { gap: 11px; }
+
+/* কোড, অ্যাভাটার ও টাইমার রিং */
+:root:root .code {
+  background: var(--x-code-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: .07em;
+}
+:root:root .code.soon {
+  background: none;
+  color: var(--danger);
+  -webkit-text-fill-color: var(--danger);
+}
+:root:root .next-code {
+  border-radius: 999px;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--t-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--t-accent) 10%, transparent);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+:root:root .avatar {
+  border-radius: calc(var(--x-rc) * .62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 8px 18px -10px var(--t-sh);
+}
+:root:root .tag {
+  border-radius: 999px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+:root:root .ring .fg {
+  filter: drop-shadow(0 0 6px var(--glow));
+  stroke-linecap: round;
+}
+:root:root .tm-msg-card.unread {
+  border-color: color-mix(in srgb, var(--t-accent) 52%, transparent);
+  box-shadow: inset 3px 0 0 var(--t-accent), var(--x-card-sh);
+}
+
+/* ---------- ৪. বাটন-ফ্যামিলি ও সিল্ক শিমার ---------- */
+:root:root .btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  min-height: 38px;
+  padding: 9px 16px;
+  border-radius: var(--x-rb);
+  background: var(--x-btn2-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+  color: var(--text);
+  font-family: var(--x-font);
+  font-size: 12.5px;
+  font-weight: var(--x-btn-fw);
+  letter-spacing: var(--x-btn-ls);
+  text-transform: var(--x-btn-tt);
+  transition: transform .22s var(--ease-out), box-shadow .22s var(--ease-out), filter .2s, background .2s, border-color .2s;
+}
+:root:root .btn:hover {
+  transform: translateY(var(--x-lift));
+  border-color: var(--x-edge-hi);
+  filter: brightness(1.06);
+}
+:root:root .btn:active { transform: translateY(0) scale(.97); filter: none; }
+:root:root .btn.sm {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 11.5px;
+  border-radius: calc(var(--x-rb) * .82);
+}
+:root:root :is(.btn.primary, .btn.af-primary, .btn.tm-btn-grad, .tm-btn-grad) {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root :is(.btn.primary, .btn.af-primary, .btn.tm-btn-grad):hover { box-shadow: var(--x-btn-sh-h); }
+:root:root :is(.btn.primary, .btn.af-primary, .btn.tm-btn-grad)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .88;
+  background: linear-gradient(115deg, transparent 28%, rgba(255, 255, 255, .36) 48%, transparent 68%);
+  transform: translateX(-125%);
+  transition: transform .68s var(--ease-out);
+}
+:root:root :is(.btn.primary, .btn.af-primary, .btn.tm-btn-grad):hover::before { transform: translateX(125%); }
+:root:root .btn.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+}
+:root:root .btn.block { width: 100%; }
+:root:root .btn:disabled { opacity: .48; transform: none; box-shadow: none; filter: grayscale(.3); }
+
+/* কুইক-পিল, চিপ, সাব-ট্যাব */
+:root:root .nx-qpill {
+  height: 38px;
+  border-radius: var(--x-rs);
+  background: var(--x-pill-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+  font-family: var(--x-font);
+  font-weight: var(--x-btn-fw);
+  letter-spacing: var(--x-btn-ls);
+  font-size: 11px;
+  transition: transform .22s var(--ease-out), box-shadow .22s, background .2s, border-color .2s;
+}
+:root:root .nx-qpill:hover { transform: translateY(var(--x-lift)); border-color: var(--x-edge-hi); }
+:root:root .nx-qpill.primary {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .chip {
+  border-radius: 999px;
+  background: var(--x-pill-bg);
+  border: var(--x-btn2-bd);
+  font-weight: 700;
+}
+:root:root .chip.active {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .subtabs {
+  border-radius: calc(var(--x-rb) + 2px);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+}
+:root:root .subtab { border-radius: var(--x-rb); font-weight: 700; }
+:root:root .subtab.active {
+  background: var(--x-btn-bg);
+  border: 0;
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .mini { border-radius: var(--x-rs); }
+:root:root .mini:hover { transform: scale(1.08); }
+
+/* ভাসমান + বাটন */
+:root:root .fab {
+  width: 54px;
+  height: 54px;
+  border-radius: calc(var(--x-rb) + 4px);
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  transition: transform .32s var(--ease-out), box-shadow .28s;
+}
+:root:root .fab:hover {
+  transform: translateY(-3px) rotate(90deg) scale(1.04);
+  box-shadow: var(--x-btn-sh-h);
+}
+:root:root .fab:active { transform: scale(.94); }
+:root:root .fab svg { stroke: var(--t-on); stroke-width: 2.35; }
+
+/* ---------- ৫. ইনপুট ---------- */
+:root:root :is(.searchbar input, .searchbar select, .field input, .field select, .field textarea,
+  .mail-gen-row input, .mail-gen-row select, .lock-box input, .pw-wrap input) {
+  border-radius: var(--x-ri);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+  font-family: var(--x-font);
+  color: var(--text);
+  transition: box-shadow .22s, border-color .22s, background .22s;
+}
+:root:root :is(.searchbar input, .field input, .field select, .field textarea, .mail-gen-row input, .lock-box input):focus {
+  border-color: var(--accent);
+  outline: 0;
+  box-shadow: var(--x-in-sh), 0 0 0 3.5px var(--accent-bg), 0 0 22px -6px var(--glow);
+}
+:root:root .field label { font-weight: 700; letter-spacing: .02em; }
+
+/* ---------- ৬. ভাসমান ডক (নিচের নেভিগেশন) ---------- */
+:root:root .dock {
+  border-radius: calc(var(--x-rc) + 4px) !important;
+  background: var(--x-dock-bg) !important;
+  border: var(--x-dock-bd) !important;
+  box-shadow: var(--x-dock-sh) !important;
+  backdrop-filter: blur(calc(var(--x-blur) + 4px)) saturate(1.4);
+  -webkit-backdrop-filter: blur(calc(var(--x-blur) + 4px)) saturate(1.4);
+}
+:root:root .dock .drop {
+  border-radius: calc(var(--x-rc) - 2px) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 8px 18px -8px var(--glow);
+}
+:root:root .dock-btn { border-radius: calc(var(--x-rc) - 2px) !important; transition: color .25s; }
+:root:root .dock-btn:not(.active):hover { color: var(--text); }
+:root:root .dock-btn.active .dock-ico { filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25)); }
+
+/* ---------- ৭. শিট, মেনু, টোস্ট, টগল, লক, হিরো ---------- */
+:root:root .sheet {
+  background: var(--x-sheet-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: calc(var(--x-rc) + 8px) calc(var(--x-rc) + 8px) var(--x-rc) var(--x-rc);
+  box-shadow: var(--x-card-sh), 0 -22px 72px -24px var(--t-sh);
+}
+:root:root .sheet::before {
+  background: linear-gradient(90deg, transparent, var(--t-accent), transparent);
+  opacity: .85;
+  width: 64px;
+  height: 3.5px;
+  border-radius: 99px;
+}
+:root:root .sheet h3 { font-weight: 750; letter-spacing: .01em; }
+:root:root .menu-item { border-radius: var(--x-rb); transition: background .2s, transform .22s var(--ease-out); }
+:root:root .menu-item:hover { transform: translateX(3px); }
+:root:root .menu-item .ico { border-radius: var(--x-rs); }
+:root:root .qbtn {
+  border-radius: var(--x-rb);
+  background: var(--x-btn2-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+  transition: transform .22s var(--ease-out), box-shadow .22s, border-color .2s;
+}
+:root:root .qbtn:hover { transform: translateY(var(--x-lift)); border-color: var(--x-edge-hi); }
+:root:root .toast {
+  border-radius: var(--x-rb);
+  background: color-mix(in srgb, var(--t-sheet) 94%, transparent);
+  border: var(--x-bw) var(--x-bs) color-mix(in srgb, var(--t-accent) 28%, var(--x-edge));
+  box-shadow: var(--x-card-sh-h);
+}
+:root:root .switch input[type=checkbox] {
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+}
+:root:root .switch input[type=checkbox]:checked {
+  background: var(--x-btn-bg);
+  border-color: transparent;
+  box-shadow: 0 0 16px -2px var(--glow);
+}
+:root:root .lock-box {
+  border-radius: calc(var(--x-rc) + 6px);
+  background: var(--x-card-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  box-shadow: var(--x-card-sh-h);
+}
+:root:root :is(.tm-hero-card, .tm-hero-card.tm-hero-compact) {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--x-rc) + 2px) !important;
+  background: var(--x-btn-bg) !important;
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh) !important;
+  color: var(--t-on);
+}
+:root:root .tm-hero-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(125deg, rgba(255, 255, 255, .22) 0%, transparent 42%, rgba(255, 255, 255, .08) 100%);
+}
+
+/* ---------- ৮. টাইল, চিপ, প্যালেট, সেকশন-হেড ---------- */
+:root:root :is(.af-tile, .af-top-strip, .audit-item, .fr-card, .fr-link-card, .fr-otp-card, .nx-pw-box, .nx-rc-row,
+  .nx-rc-stat, .nx-rc-disp, .nx-live-prev, .doc-prev, .webapp-bar, .tm-drawer, .tm-search-drawer, .mail-body-box,
+  .qrbox, .pf-row, .nx-rc-empty-alert, .full-reader, .tm-actions, .bridge-row, .af-status-v47) {
+  background: var(--x-btn2-bg);
+  border: var(--x-btn2-bd);
+  border-radius: calc(var(--x-rs) + 6px);
+  box-shadow: var(--x-btn2-sh);
+  transition: transform .25s var(--ease-out), box-shadow .25s var(--ease-out), border-color .22s;
+}
+:root:root :is(.af-tile, .nx-rc-row, .pf-row, .audit-item):hover {
+  transform: translateY(var(--x-lift));
+  border-color: var(--x-edge-hi);
+}
+:root:root :is(.pill-btn, .link-btn, .seg-btn, .tm-more-btn, .tm-icon-toggle, .af-chip, .af-combo-btn, .af-prof-pill,
+  .af-site-pill, .nx-preset-chip, .otp-chip, .palette-chip, .tm-otp-pill, .tm-link-pill, .doc-ctl, .pw-eye, .badge-count, .status-pill) {
+  background: var(--x-pill-bg);
+  border: var(--x-btn2-bd);
+  border-radius: min(var(--x-rb), 999px);
+  color: var(--text);
+  font-family: var(--x-font);
+  font-weight: 700;
+  letter-spacing: var(--x-btn-ls);
+  transition: transform .22s var(--ease-out), background .2s, border-color .2s, box-shadow .22s;
+}
+:root:root :is(.pill-btn, .link-btn, .af-chip, .af-combo-btn, .nx-preset-chip, .otp-chip, .palette-chip, .tm-otp-pill, .tm-link-pill, .doc-ctl, .tm-more-btn):hover {
+  transform: translateY(-1px);
+  border-color: var(--x-edge-hi);
+  background: var(--accent-bg);
+  color: var(--text);
+}
+:root:root :is(.seg-btn.active, .seg-btn.on, .af-chip.on, .af-chip.active, .nx-preset-chip.on, .nx-preset-chip.active, .palette-chip.on) {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .seg-control, :root:root .seg-wrap {
+  border-radius: calc(var(--x-rb) + 2px);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+}
+:root:root .af-main-cta {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+  border-radius: calc(var(--x-rb) + 2px);
+}
+:root:root .af-main-cta:hover { box-shadow: var(--x-btn-sh-h); transform: translateY(var(--x-lift)); }
+:root:root .pal-input { font-family: var(--x-font); background: transparent; border: 0; box-shadow: none; }
+:root:root .pal-row { border-radius: var(--x-rb); transition: background .15s, transform .2s var(--ease-out); }
+:root:root .pal-row.on, :root:root .pal-row:hover { background: var(--accent-bg); transform: translateX(2px); }
+:root:root * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent; }
+:root:root .section-head { display: flex; align-items: center; gap: 8px; font-weight: 800; }
+:root:root .section-head::before { content: ""; width: 3px; height: 13px; border-radius: 3px; background: var(--grad); flex: none; }
+:root:root .badge-count { color: var(--t-on); background: var(--x-btn-bg); border: 0; }
+:root:root .live-dot { box-shadow: 0 0 10px var(--ok); }
+:root:root .empty-logo { animation: pFloat 5s ease-in-out infinite; }
+@keyframes pFloat { 50% { transform: translateY(-6px); } }
+
+/* কার্ড ঢোকার সূক্ষ্ম অ্যানিমেশন */
+:root:root .list > .card { animation: pRise .18s var(--ease-out) both; }
+:root:root .list > .card:nth-child(2) { animation-delay: 14ms; }
+:root:root .list > .card:nth-child(3) { animation-delay: 28ms; }
+:root:root .list > .card:nth-child(4) { animation-delay: 40ms; }
+:root:root .list > .card:nth-child(n+5) { animation-delay: 48ms; }
+@keyframes pRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- ৯. অ্যাপিয়ারেন্স শিট (Spectra Atelier লাক্সারি থিম পিকার) ---------- */
+:root:root .ap-modes {
+  border-radius: calc(var(--x-rb) + 2px);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+}
+:root:root .ap-grid {
+  gap: 11px;
+  max-height: 54vh;
+  overflow: auto;
+  padding: 4px 2px 10px;
+  scrollbar-width: none;
+}
+:root:root .ap-grid::-webkit-scrollbar { display: none; }
+:root:root .ap-card {
+  border-radius: calc(var(--x-rc) - 2px);
+  background: var(--x-card-bg);
+  border: 1px solid var(--x-edge);
+  box-shadow: inset 0 1px 0 var(--t-hi), 0 8px 18px -14px var(--t-sh);
+  padding: 8px 8px 11px;
+  animation: apIn .38s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+}
+:root:root .ap-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--x-edge-hi);
+}
+:root:root .ap-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px var(--accent-bg), 0 14px 28px -14px var(--glow);
+  background: color-mix(in srgb, var(--t-accent) 10%, var(--t-sheet));
+}
+:root:root .ap-prev {
+  height: 70px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--t-text) 10%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+:root:root .ap-half {
+  padding: 9px 7px;
+  gap: 5px;
+  background: radial-gradient(70px 44px at 14% 0%, color-mix(in srgb, var(--pg1) 30%, transparent), transparent 72%), var(--pb);
+}
+:root:root .ap-half i.b {
+  height: 15px;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), 0 4px 10px -4px var(--pa);
+}
+:root:root .ap-name {
+  font-family: var(--x-head-font);
+  font-size: 13px;
+  font-weight: 750;
+  gap: 2px;
+}
+:root:root .ap-name small {
+  font-family: var(--x-font);
+  font-size: 10px;
+  line-height: 1.3;
+}
+:root:root .ap-fam {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 2px 0 1px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-family: var(--x-font);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--t-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--t-accent) 28%, transparent);
+  color: var(--accent);
+}
+:root:root .ap-tick {
+  width: 22px;
+  height: 22px;
+  right: 11px;
+  bottom: 11px;
+  box-shadow: 0 4px 12px -4px var(--glow);
+}
+@keyframes apIn {
+  from { opacity: 0; transform: translateY(8px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ==========================================================================
+   ১০. ফ্যামিলি-নির্দিষ্ট লাক্সারি অলংকরণ
+   ========================================================================== */
+
+/* — HAUTE (obsidian, crimson): ডাবল গোল্ড/রুবি ফ্রেম + সেরিফ শিরোনাম — */
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) :is(.brand-name) {
+  letter-spacing: .24em;
+  font-weight: 700;
+}
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) .issuer {
+  font-weight: 700;
+  letter-spacing: .015em;
+}
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) .card::after { display: none; }
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) .code { letter-spacing: .1em; }
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) .sheet::before {
+  width: 88px;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent, var(--t-accent), transparent);
+}
+:root:is([data-palette="obsidian"], [data-palette="crimson"]) body {
+  background:
+    radial-gradient(520px 320px at 8% -4%, var(--t-aur1), transparent 68%),
+    radial-gradient(420px 300px at 100% 100%, var(--t-aur2), transparent 68%),
+    var(--bg);
+}
+
+/* — JEWEL & CRYSTAL (emerald, amethyst, arctic): জুয়েল অ্যাম্বিয়েন্ট শিন — */
+:root:is([data-palette="emerald"], [data-palette="amethyst"], [data-palette="arctic"]) body {
+  background:
+    radial-gradient(500px 320px at 6% -6%, var(--t-aur1), transparent 70%),
+    radial-gradient(440px 320px at 96% 104%, var(--t-aur2), transparent 70%),
+    radial-gradient(280px 220px at 92% 8%, color-mix(in srgb, var(--t-g1) 14%, transparent), transparent 72%),
+    var(--bg);
+}
+:root:is([data-palette="emerald"], [data-palette="amethyst"], [data-palette="arctic"]) .brand-name {
+  letter-spacing: .22em;
+}
+
+/* — ATELIER (rosegold): সাটিন কাউচার ও সেরিফ — */
+:root[data-palette="rosegold"] .brand-name {
+  letter-spacing: .24em;
+  font-weight: 700;
+}
+:root[data-palette="rosegold"] .issuer { font-weight: 700; }
+:root[data-palette="rosegold"] body {
+  background:
+    radial-gradient(500px 320px at 10% -6%, var(--t-aur1), transparent 70%),
+    radial-gradient(460px 320px at 95% 102%, var(--t-aur2), transparent 70%),
+    var(--bg);
+}
+
+/* — HOROLOGY (sapphire): সুইস প্রিসিশন — */
+:root[data-palette="sapphire"] .card::after { display: none; }
+:root[data-palette="sapphire"] .brand-name { letter-spacing: .26em; font-weight: 800; }
+:root[data-palette="sapphire"] .code { letter-spacing: .09em; }
+
+/* — SCULPTED (pearl): নরম কাশ্মীর ট্যাকটাইল স্টেট — */
+:root[data-palette="pearl"] :is(.card, .mail-item, .af-card, .profile-card, .doc-card, .audit-hero, .af-hero)::after { display: none; }
+:root[data-palette="pearl"] .card:active {
+  box-shadow: inset 5px 5px 11px var(--t-nd), inset -5px -5px 11px var(--t-nl);
+}
+:root[data-palette="pearl"] :is(.btn, .nx-qpill, .qbtn):active {
+  box-shadow: inset 4px 4px 8px var(--t-nd), inset -4px -4px 8px var(--t-nl);
+}
+:root[data-palette="pearl"] :is(.btn.primary, .nx-qpill.primary):active {
+  box-shadow: inset 3px 3px 8px rgba(0, 0, 0, .28);
+}
+:root[data-palette="pearl"] .chip {
+  border: 1px solid color-mix(in srgb, var(--t-text) 7%, transparent);
+  box-shadow: 4px 4px 9px var(--t-nd), -3px -3px 8px var(--t-nl);
+}
+:root[data-palette="pearl"] .chip.active { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, .24); }
+:root[data-palette="pearl"] .top-actions {
+  box-shadow: inset 3px 3px 7px var(--t-nd), inset -3px -3px 7px var(--t-nl);
+}
+:root[data-palette="pearl"] body::after { display: none; }
+
+/* — MONOLITH (titanium, onyx): মেশিনড অ্যালয় / Leica পিওর OLED — */
+:root:is([data-palette="titanium"], [data-palette="onyx"]) :is(.card, .mail-hero, .af-card, .profile-card, .doc-card, .audit-hero, .af-hero)::after { display: none; }
+:root:is([data-palette="titanium"], [data-palette="onyx"]) .card::before { width: 2.5px; }
+:root:is([data-palette="titanium"], [data-palette="onyx"]) .code {
+  background: none;
+  color: var(--t-text);
+  -webkit-text-fill-color: var(--t-text);
+  filter: none !important;
+  letter-spacing: .07em;
+}
+:root:is([data-palette="titanium"], [data-palette="onyx"]) .code.soon {
+  color: var(--danger);
+  -webkit-text-fill-color: var(--danger);
+}
+:root:is([data-palette="titanium"], [data-palette="onyx"]) .brand-name {
+  background: none;
+  color: var(--t-text);
+  -webkit-text-fill-color: var(--t-text);
+  letter-spacing: .24em;
+  font-weight: 800;
+}
+:root:is([data-palette="titanium"], [data-palette="onyx"]) .ring .fg { filter: none; }
+:root[data-palette="onyx"] body::after { display: none; }
+:root[data-palette="onyx"] .dock .drop { background: var(--t-text) !important; box-shadow: none; }
+:root[data-palette="onyx"] .dock-btn.active { color: var(--t-bg); }
+:root[data-palette="onyx"] .tm-hero-card {
+  background: var(--t-text) !important;
+  color: var(--t-bg) !important;
+  border-color: var(--t-text) !important;
+}
+:root[data-palette="onyx"] .tm-hero-card :is(.tm-hero-addr, .tm-hero-badge, .tm-hero-copy) { color: var(--t-bg) !important; }
+:root[data-palette="onyx"] .dock-sheen { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root:root :is(.btn, .card, .fab, .ap-card, .nx-qpill)::before { transition: none; }
+  :root:root .ap-card, :root:root .list > .card { animation: none; }
+}

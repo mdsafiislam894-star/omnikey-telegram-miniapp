@@ -1,0 +1,55 @@
+/* Safi প্রোফাইল পেজ ← SPECTRA ATELIER (v12.2) */
+:root:root body { font-family: var(--x-font); }
+:root:root :is(h1, h2, h3, .stat strong) { font-family: var(--x-head-font); }
+:root:root :is(.card, .stat, .field, .job, .status, .issue) {
+  background: var(--x-card-bg);
+  border: var(--x-bw) var(--x-bs) var(--x-edge);
+  border-radius: var(--x-rc);
+  box-shadow: var(--x-card-sh);
+  backdrop-filter: blur(var(--x-blur));
+  -webkit-backdrop-filter: blur(var(--x-blur));
+}
+:root:root :is(.stat, .field, .job) { border-radius: calc(var(--x-rc) - 6px); }
+:root:root .btn {
+  min-height: 36px;
+  border-radius: var(--x-rb);
+  background: var(--x-btn2-bg);
+  border: var(--x-btn2-bd);
+  box-shadow: var(--x-btn2-sh);
+  font-weight: var(--x-btn-fw);
+  letter-spacing: var(--x-btn-ls);
+  text-transform: var(--x-btn-tt);
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s, filter .2s, border-color .2s;
+}
+:root:root .btn:hover { transform: translateY(var(--x-lift)); border-color: var(--x-edge-hi); filter: brightness(1.06); }
+:root:root .btn:active { transform: scale(.97); }
+:root:root .btn.small { min-height: 28px; border-radius: calc(var(--x-rb) * .82); }
+:root:root .btn.primary, :root:root .btn.primary:hover {
+  background: var(--x-btn-bg);
+  border: var(--x-btn-bd);
+  box-shadow: var(--x-btn-sh);
+  color: var(--t-on);
+}
+:root:root .btn.primary:hover { box-shadow: var(--x-btn-sh-h); }
+:root:root :is(input[type=text], input[type=search], input[type=url], input[type=date], input:not([type]), select, textarea) {
+  border-radius: var(--x-ri);
+  background: var(--x-in-bg);
+  border: var(--x-in-bd);
+  box-shadow: var(--x-in-sh);
+}
+:root:root :is(input, select, textarea):focus {
+  border-color: var(--t-accent);
+  box-shadow: var(--x-in-sh), 0 0 0 3.5px color-mix(in srgb, var(--t-accent) 18%, transparent);
+  outline: 0;
+}
+:root:root .tabs { border-radius: calc(var(--x-rb) + 2px); background: var(--x-in-bg); box-shadow: var(--x-in-sh); }
+:root:root .tabs button { border-radius: var(--x-rb); }
+:root:root .tabs button[aria-selected=true] { background: var(--x-btn-bg); color: var(--t-on); box-shadow: var(--x-btn-sh); }
+:root:root .nav a { border-radius: var(--x-rb); transition: background .2s, transform .22s; }
+:root:root .nav a:hover { transform: translateX(3px); }
+:root:root .nav a[aria-current=true] { background: var(--x-card-bg); border-color: var(--x-edge-hi); box-shadow: var(--x-card-sh); }
+:root:root .nav .meter i { background: var(--grad, linear-gradient(90deg, var(--t-g1), var(--t-g2))); }
+:root:root .switch input { background: var(--x-in-bg); box-shadow: var(--x-in-sh); }
+:root:root .switch input:checked { background: var(--x-btn-bg); }
+:root[data-palette="pearl"] .btn:active { box-shadow: inset 4px 4px 8px var(--t-nd), inset -4px -4px 8px var(--t-nl); }
+:root[data-palette="onyx"] .tabs button[aria-selected=true] { background: var(--t-text); color: var(--t-bg); box-shadow: none; }

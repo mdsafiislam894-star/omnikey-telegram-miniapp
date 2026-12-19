@@ -124,10 +124,12 @@
     return Math.abs(h);
   }
 
+  const VALID_PALETTES = ['obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic', 'onyx'];
   function applyTheme(theme, palette) {
     const prefs = getParentThemePrefs();
     const t = theme === 'dark' || theme === 'light' ? theme : (prefs?.theme === 'dark' ? 'dark' : 'light');
-    const p = palette || prefs?.palette || 'prism';
+    const raw = palette || prefs?.palette || 'obsidian';
+    const p = VALID_PALETTES.includes(raw) ? raw : 'obsidian';
     document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-palette', p);
     const btn = $('btn-theme');
@@ -292,7 +294,7 @@
   async function init() {
     settings = await C.getSettings();
     const prefs = getParentThemePrefs();
-    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'prism');
+    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'obsidian');
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTab = tab || null;

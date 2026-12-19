@@ -182,7 +182,7 @@ select option { background: var(--sheet-bg); color: var(--text); }
 .card.site-match { border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
 
 .empty { padding: 30px 28px; }
-.empty-logo { filter: drop-shadow(0 14px 26px var(--glow)) !important; }
+.empty-logo { filter: none !important; }
 .empty h3 { font-size: 16px; font-weight: 750; }
 .empty p { line-height: 1.6; }
 
@@ -211,14 +211,14 @@ select option { background: var(--sheet-bg); color: var(--text); }
 .dock {
   max-width: 352px !important; margin: 2px auto 12px !important; padding: 5px !important;
   border-radius: 24px !important; background: var(--dock-bg) !important;
-  backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: none;
   border: 1px solid var(--border-strong) !important;
-  box-shadow: inset 0 1px 0 var(--card-hi), 0 20px 36px -14px var(--sh) !important;
+  box-shadow: inset 0 1px 0 var(--card-hi), 0 14px 28px -14px var(--sh) !important;
 }
 .dock-sheen { border-radius: 24px 24px 0 0 !important; opacity: .7; }
-.dock .drop { top: 5px !important; bottom: 5px !important; border-radius: 19px !important; background: var(--drop-grad); }
-.dock .drop-trail { top: 10px !important; bottom: 10px !important; background: var(--drop-grad); }
-.dock-liquid { filter: url(#goo) drop-shadow(0 8px 14px var(--glow)); }
+.dock .drop { top: 5px !important; bottom: 5px !important; border-radius: 19px !important; background: var(--drop-grad); will-change: transform; transition: transform .2s cubic-bezier(.22,1,.36,1), width .2s ease; }
+.dock .drop-trail { display: none !important; }
+.dock-liquid { filter: none; }
 .dock-btn { height: 46px !important; gap: 3px !important; border-radius: 19px !important; color: var(--muted); }
 .dock-ico { width: 19px !important; height: 19px !important; }
 .dock-label { font-size: 10.5px !important; font-weight: 700; letter-spacing: .02em; }
@@ -267,7 +267,7 @@ select option { background: var(--sheet-bg); color: var(--text); }
 .btn.danger { background: color-mix(in srgb, var(--danger) 9%, transparent); }
 .btn.google-btn { background: #fff; color: #1f2937; }
 
-.overlay { background: color-mix(in srgb, var(--t-bg) 62%, rgba(0,0,0,.5)) !important; backdrop-filter: blur(6px) !important; }
+.overlay { background: color-mix(in srgb, var(--t-bg) 68%, rgba(0,0,0,.55)) !important; backdrop-filter: none !important; }
 .sheet {
   border-radius: 28px 28px 22px 22px; padding: 10px 18px 20px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--sheet-bg) 90%, var(--t-text) 4%), var(--sheet-bg) 45%);
@@ -342,7 +342,9 @@ body::before { display: none; }
 .brand-logo { width: 32px !important; height: 32px !important; border-radius: 9px !important; flex-shrink: 0; }
 .top-actions { display: flex !important; align-items: center; gap: 4px !important; flex-shrink: 0 !important; }
 .topbar .icon-btn { width: 31px !important; height: 31px !important; border-radius: 10px !important; flex-shrink: 0 !important; }
-.om-privacy-shield { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; text-align: center; backdrop-filter: blur(14px); background: rgba(12, 12, 16, 0.72); color: #f8fafc; cursor: pointer; }
+.om-privacy-shield { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; text-align: center; backdrop-filter: none; background: rgba(12, 12, 16, 0.92); color: #f8fafc; cursor: pointer; }
 .om-privacy-shield.hidden { display: none !important; }
 .om-privacy-shield b { display: block; font-size: 16px; margin-bottom: 4px; }
 .om-privacy-shield small { opacity: 0.78; font-size: 12px; }
+.list, #mailView, #autofillView { contain: content; overscroll-behavior: contain; }
+.card, .tm-msg-card, .af-card { content-visibility: auto; contain-intrinsic-size: auto 74px; contain: layout style paint; }

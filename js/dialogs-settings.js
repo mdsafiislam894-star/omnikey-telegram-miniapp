@@ -515,8 +515,8 @@ export async function openDiagnosticsModal(ctx) {
     m.el.innerHTML = `
       <h3>🩺 সিস্টেম ডায়াগনস্টিক ও অটো-রিপেয়ার</h3>
       <div class="check-list" style="margin:10px 0">
-        ${row(Boolean(tmRes?.ok), 'Temp Mail Worker', tmRes?.ok ? `v${tmRes.version || '?'} • D1 ${tmRes.d1Ms ?? '?'}ms • ${tmRes.messages ?? 0} মেইল • ${tmRes.rules ?? 0} রুল` : (tmRes?.error || 'কানেক্ট হয়নি'))}
-        ${row(Boolean(botRes?.ok), 'Telegram Bot Worker', botRes?.ok ? `কমান্ড: ${botRes.commandsCount ?? '?'}টি • অনলাইন` : (botRes?.error || 'কানেক্ট হয়নি'))}
+        ${row(Boolean(tmRes?.ok), 'Temp Mail Worker', tmRes?.ok ? `v${tmRes.version || '?'} • D1 ${tmRes.d1Ms ?? '?'}ms • ${tmRes.counts?.messages ?? tmRes.messages ?? 0} মেইল • ${tmRes.counts?.rules ?? tmRes.rules ?? 0} রুল` : (tmRes?.error || 'কানেক্ট হয়নি'))}
+        ${row(Boolean(botRes?.ok), 'Telegram Bot Worker', botRes?.ok ? `কমান্ড: ${botRes.menuButton?.commandsCount ?? botRes.commandsCount ?? '?'}টি • অনলাইন` : (botRes?.error || 'কানেক্ট হয়নি'))}
         ${hasExtBg ? row(Boolean(bgRes?.ok), 'Extension Service Worker', bgRes?.ok ? `অ্যালার্ম: ${bgRes.alarmsCount ?? 0} • Offscreen: ${bgRes.offscreenReady ? 'চালু' : 'বন্ধ'} • ম্যাপড সাইট: ${bgRes.mappedHosts ?? 0}` : (bgRes?.error || 'রেসপন্স নেই')) : ''}
         ${row(Boolean(tokRes?.hasValidToken || tokRes?.hasRefreshToken), 'Google Drive সিঙ্ক টোকেন', tokRes?.hasRefreshToken ? `Refresh সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : (tokRes?.hasValidToken ? `সেশন সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : 'সাইন-ইন করা নেই'))}
       </div>

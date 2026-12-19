@@ -7,6 +7,7 @@ import { mergeVaults, findDuplicateAccountPairs, applyDuplicateAccountMerge } fr
 import { buildOtpauth } from './otp.js';
 import { openGroupManager, openTrash, openMigrationExport } from './dialogs-manage.js';
 import { buildUnifiedPayload, exportUnifiedBundleEnvelope, decryptUnifiedBundleEnvelope, restoreUnifiedBundle } from './unified-backup.js';
+import { TEMP_MAIL_CONFIG } from './config.js';
 import { ic } from './icons.js';
 
 export async function openMenu(ctx) {
@@ -44,6 +45,7 @@ export async function openMenu(ctx) {
     <button class="menu-item" data-a="allRec"><span class="ico">${ic('key')}</span><span>সব রিকভারি কোড ভল্ট<small>কোন অ্যাকাউন্টে কয়টি কোড বাকি এক নজরে</small></span></button>
     <button class="menu-item" data-a="passgen"><span class="ico">${ic('key')}</span><span>স্মার্ট পাসওয়ার্ড জেনারেটর<small>শক্তিশালী পাসওয়ার্ড তৈরি ও ১-ক্লিকে ফর্মে বসান</small></span></button>
     <button class="menu-item" data-a="audit"><span class="ico">${ic('shieldCheck')}</span><span>নিরাপত্তা অডিট<small>PIN, ব্যাকআপ, ডুপ্লিকেট — এক নজরে</small></span></button>
+    <button class="menu-item" data-a="diag"><span class="ico">${ic('refresh')}</span><span>🩺 সিস্টেম ডায়াগনস্টিক ও অটো-রিপেয়ার<small>সার্ভার, বট, অ্যালার্ম ও সিঙ্ক হেলথ পরীক্ষা করুন</small></span></button>
     <button class="menu-item" data-a="docs"><span class="ico">${ic('image')}</span><span>ছবি ও স্বাক্ষর<small>একবার সেভ, সব ফর্মে ঠিক সাইজে</small></span></button>
     <button class="menu-item" data-a="tgSync"><span class="ico">${ic('cloud')}</span><span>Telegram অ্যালার্ট ও এনক্রিপ্টেড ব্যাকআপ<small>নতুন 2FA/Passkey অ্যালার্ট ও ১-ক্লিকে টেলিগ্রামে ব্যাকআপ</small></span></button>
     <button class="menu-item" data-a="security"><span class="ico">${ic('lock')}</span><span>সিকিউরিটি ও সেটিংস</span></button>
@@ -79,6 +81,7 @@ export async function openMenu(ctx) {
       allRec: () => ctx.openAllRecovery(),
       passgen: () => ctx.openPassGen(),
       audit: () => ctx.openAudit(),
+      diag: () => openDiagnosticsModal(ctx),
       docs: () => ctx.openDocs(),
       tgSync: () => openTelegramSyncModal(ctx),
       security: () => openSecurity(ctx),
@@ -481,6 +484,61 @@ export async function openTelegramSyncModal(ctx) {
       toast(r.ok ? '✅ এনক্রিপ্টেড ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে!' : '⚠️ টেলিগ্রামে পাঠানো ব্যর্থ হয়েছে');
     } catch (e) { toast('ব্যাকআপ ব্যর্থ: ' + (e.message || e)); }
   };
+}
+
+export async function openDiagnosticsModal(ctx) {
+  const m = openModal(`<h3>🩺 সিস্টেম ডায়াগনস্টিক</h3><p class="hint">সব সার্ভিস পরীক্ষা হচ্ছে…</p>`);
+  const runChecks = async () => {
+    const tmBase = (TEMP_MAIL_CONFIG.serverUrl || 'https://omnikey-tempmail.omnikey-mdsafi.workers.dev').replace(/\/+$/, '');
+    const botBase = 'https://omnikey-tg-bot.omnikey-mdsafi.workers.dev';
+    const [tmRes, botRes, bgRes, tokRes] = await Promise.all([
+      fetch(`${tmBase}/api/diag`, { cache: 'no-store' }).then((r) => r.json()).catch((e) => ({ ok: false, error: String(e?.message || e) })),
+      fetch(`${botBase}/health`, { cache: 'no-store' }).then((r) => r.json()).catch((e) => ({ ok: false, error: String(e?.message || e) })),
+      new Promise((resolve) => {
+        if (globalThis.window?.__omnikeyTg?.isTelegram || !globalThis.chrome?.runtime?.sendMessage) return resolve({ ok: true, webview: true });
+        try {
+          chrome.runtime.sendMessage({ type: 'SPECTRA_DIAG_PING' }, (r) => {
+            if (chrome.runtime.lastError) return resolve({ ok: false, error: chrome.runtime.lastError.message });
+            resolve(r || { ok: false });
+          });
+        } catch (e) { resolve({ ok: false, error: String(e?.message || e) }); }
+      }),
+      drive.getTokenHealth?.().catch?.(() => ({ hasRefreshToken: false, hasValidToken: false, remainingMin: 0 })) || Promise.resolve({ hasRefreshToken: false, hasValidToken: false, remainingMin: 0 }),
+    ]);
+
+    const row = (ok, title, detail) => `<div class="menu-item" style="justify-content:space-between;gap:8px;cursor:default">
+      <span><b>${ok ? '✅' : '⚠️'} ${esc(title)}</b><small>${esc(detail)}</small></span>
+      <span class="badge-count" style="background:${ok ? 'rgba(16,185,129,.16)' : 'rgba(239,68,68,.16)'};color:${ok ? '#10b981' : '#ef4444'}">${ok ? 'OK' : 'ISSUE'}</span>
+    </div>`;
+
+    const hasExtBg = !bgRes?.webview;
+    m.el.innerHTML = `
+      <h3>🩺 সিস্টেম ডায়াগনস্টিক ও অটো-রিপেয়ার</h3>
+      <div class="check-list" style="margin:10px 0">
+        ${row(Boolean(tmRes?.ok), 'Temp Mail Worker', tmRes?.ok ? `v${tmRes.version || '?'} • D1 ${tmRes.d1Ms ?? '?'}ms • ${tmRes.messages ?? 0} মেইল • ${tmRes.rules ?? 0} রুল` : (tmRes?.error || 'কানেক্ট হয়নি'))}
+        ${row(Boolean(botRes?.ok), 'Telegram Bot Worker', botRes?.ok ? `কমান্ড: ${botRes.commandsCount ?? '?'}টি • অনলাইন` : (botRes?.error || 'কানেক্ট হয়নি'))}
+        ${hasExtBg ? row(Boolean(bgRes?.ok), 'Extension Service Worker', bgRes?.ok ? `অ্যালার্ম: ${bgRes.alarmsCount ?? 0} • Offscreen: ${bgRes.offscreenReady ? 'চালু' : 'বন্ধ'} • ম্যাপড সাইট: ${bgRes.mappedHosts ?? 0}` : (bgRes?.error || 'রেসপন্স নেই')) : ''}
+        ${row(Boolean(tokRes?.hasValidToken || tokRes?.hasRefreshToken), 'Google Drive সিঙ্ক টোকেন', tokRes?.hasRefreshToken ? `Refresh সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : (tokRes?.hasValidToken ? `সেশন সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : 'সাইন-ইন করা নেই'))}
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn primary" id="dgRepair">🔧 ১-ক্লিক অটো-রিপেয়ার</button>
+        <button type="button" class="btn" id="dgRefresh">↻ পুনরায় যাচাই</button>
+      </div>
+      <button type="button" class="btn block" id="dgClose" style="margin-top:8px">বন্ধ করুন</button>`;
+    m.el.querySelector('#dgClose').onclick = () => m.close();
+    m.el.querySelector('#dgRefresh').onclick = () => { m.el.innerHTML = '<h3>🩺 সিস্টেম ডায়াগনস্টিক</h3><p class="hint">পুনরায় যাচাই হচ্ছে…</p>'; runChecks(); };
+    m.el.querySelector('#dgRepair').onclick = async () => {
+      const btn = m.el.querySelector('#dgRepair');
+      btn.disabled = true;
+      btn.textContent = '⏳ মেরামত হচ্ছে…';
+      if (!globalThis.window?.__omnikeyTg?.isTelegram && globalThis.chrome?.runtime?.sendMessage) {
+        await new Promise((resolve) => chrome.runtime.sendMessage({ type: 'SPECTRA_AUTO_REPAIR' }, () => resolve()));
+      }
+      toast('🔧 অ্যালার্ম, মেনু, ব্যাজ ও মেইল সিঙ্ক রিফ্রেশ হয়েছে ✅');
+      await runChecks();
+    };
+  };
+  await runChecks();
 }
 
 export function openSecurity(ctx) {

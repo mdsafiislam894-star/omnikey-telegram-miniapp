@@ -379,6 +379,59 @@
       fetchAuthPro2faCodes(true);
     }, 3000);
     renderVaultTab();
+    maybeShowMonthlyHibpNudge();
+  }
+
+  async function maybeShowMonthlyHibpNudge() {
+    if (!vault || !(vault.logins || []).length) return;
+    const host = $('tab-vault');
+    if (!host) return;
+    try {
+      const st = await chrome.storage?.local?.get?.(['spectraHibpCheckDue', 'spectraLastHibpAt']);
+      const due = Boolean(st?.spectraHibpCheckDue) || (Date.now() - Number(st?.spectraLastHibpAt || 0) > 30 * 86400_000);
+      const old = document.getElementById('sp-hibp-nudge');
+      if (!due) { if (old) old.remove(); return; }
+      if (old) return;
+      const bar = document.createElement('div');
+      bar.id = 'sp-hibp-nudge';
+      bar.className = 'drop-card';
+      bar.style.cssText = 'padding:8px 11px;margin-bottom:9px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid rgba(245,158,11,.45);background:rgba(245,158,11,.10);';
+      bar.innerHTML = `
+        <span style="font-size:11.5px;font-weight:700;line-height:1.35">🛡️ মাসিক ব্রিচ চেক বাকি আছে</span>
+        <div style="display:flex;gap:5px;flex:none">
+          <button type="button" class="btn btn-sm" id="sp-hibp-run" style="padding:4px 9px;font-size:11px">🔍 স্ক্যান</button>
+          <button type="button" class="btn btn-sm btn-glass" id="sp-hibp-skip" style="padding:4px 7px;font-size:11px">✕</button>
+        </div>`;
+      const anchor = $('current-site-block') || $('vault-list');
+      host.insertBefore(bar, anchor);
+      bar.querySelector('#sp-hibp-skip').onclick = async () => {
+        await chrome.storage?.local?.set?.({ spectraHibpCheckDue: false, spectraLastHibpAt: Date.now() });
+        bar.remove();
+      };
+      bar.querySelector('#sp-hibp-run').onclick = async () => {
+        const btn = bar.querySelector('#sp-hibp-run');
+        btn.disabled = true;
+        btn.textContent = '⏳…';
+        try {
+          const { results } = await H.scanAllLeaks(vault.logins || []);
+          let leaked = 0;
+          await persistVault((v) => {
+            for (const lg of (v.logins || [])) {
+              const r = results[lg.id];
+              if (r && !r.error) { lg.leakCount = r.count || 0; if (r.pwned) leaked++; }
+            }
+          });
+          await chrome.storage?.local?.set?.({ spectraHibpCheckDue: false, spectraLastHibpAt: Date.now() });
+          bar.remove();
+          showToast(leaked ? `🚨 ${leaked}টি অ্যাকাউন্টে লিক পাওয়া গেছে — Health ট্যাব দেখুন` : '✅ সব পাসওয়ার্ড নিরাপদ!');
+          renderHealthTab();
+        } catch {
+          btn.disabled = false;
+          btn.textContent = '🔍 স্ক্যান';
+          showToast('স্ক্যান ব্যর্থ হয়েছে — পরে চেষ্টা করুন', true);
+        }
+      };
+    } catch (_) {}
   }
 
   function renderVaultFilterPanel(availCats = []) {
@@ -867,11 +920,13 @@
     if (kind === 'login') {
       const item = vault.logins.find(x => x.id === id);
       if (!item) return;
+      const isTempMailUser = /@(safix\.tech|mdsafiislam\.tech)$/i.test(String(item.user || '').trim());
       menu.innerHTML = `
         <button class="ctx-item" data-act="fill">⚡ Autofill / Auto-Login</button>
         <button class="ctx-item" data-act="copy-user">👤 Copy Email / User</button>
         <button class="ctx-item" data-act="copy-pass">🔑 Copy Password</button>
         ${item.totp ? '<button class="ctx-item" data-act="copy-totp">⏱️ Copy 2FA Code</button>' : ''}
+        ${isTempMailUser ? '<button class="ctx-item" data-act="open-tempmail">📩 Temp Mail ইনবক্স</button>' : ''}
         <div class="ctx-sep"></div>
         <button class="ctx-item" data-act="fav">${item.favorite ? '★ Remove Favorite' : '☆ Favorite'}</button>
         <button class="ctx-item" data-act="edit">✏️ Edit</button>
@@ -887,6 +942,9 @@
           else if (act === 'copy-user') copyText(item.user, 'ইউজারনেম');
           else if (act === 'copy-pass') copyText(item.pass, 'পাসওয়ার্ড', true);
           else if (act === 'copy-totp') { const t = await C.generateTotp(item.totp); if (t) copyText(t.code, '2FA কোড', true); }
+          else if (act === 'open-tempmail') {
+            try { window.parent?.postMessage({ type: 'VOLTKEY_SWITCH_TAB', tab: 'mail', searchAddr: item.user }, location.origin); } catch (_) {}
+          }
           else if (act === 'fav') {
             item.favorite = !item.favorite;
             item.updatedAt = Date.now();

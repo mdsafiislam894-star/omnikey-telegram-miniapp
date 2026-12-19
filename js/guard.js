@@ -24,14 +24,21 @@ export function armClipboardClear() {
 // ---------- idle auto-lock ----------
 export function startIdleLock(ctx) {
   let last = Date.now();
+  let lastSessSync = 0;
   const mins = () => (ctx.settings.autoLockMin ?? 5);
-  const bump = () => { last = Date.now(); };
+  const $lockHidden = () => document.getElementById('lock')?.classList.contains('hidden');
+  const bump = () => {
+    last = Date.now();
+    if (Date.now() - lastSessSync > 20000 && $lockHidden() && globalThis.chrome?.storage?.session) {
+      lastSessSync = Date.now();
+      chrome.storage.session.set({ authproUnlocked: true, authproLastActiveAt: lastSessSync }).catch?.(() => {});
+    }
+  };
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((e) => addEventListener(e, bump, { passive: true, capture: true }));
   const check = () => {
     if (!ctx.settings.pinHash || !mins()) return;
     if ($lockHidden() && Date.now() - last > mins() * 60000) ctx.lockNow();
   };
-  const $lockHidden = () => document.getElementById('lock')?.classList.contains('hidden');
   setInterval(check, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { check(); } });
 }

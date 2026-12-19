@@ -257,6 +257,51 @@ async function mergeSafiNonDestructive(incomingSafi = {}, opts = {}) {
   }
 }
 
+function mergeDropKeyItemsById(localArr = [], remoteArr = [], deleted = {}) {
+  const all = [...(Array.isArray(remoteArr) ? remoteArr : []), ...(Array.isArray(localArr) ? localArr : [])];
+  for (const it of all) {
+    if (it?.id && it.deletedAt) {
+      const dts = Number(it.deletedAt) || 0;
+      if (dts > (Number(deleted[it.id]) || 0)) deleted[it.id] = dts;
+    }
+  }
+  const map = new Map();
+  for (const it of all) {
+    if (!it?.id) continue;
+    const delTs = Number(deleted[it.id] || it.deletedAt || 0);
+    const ts = Number(it.updatedAt || it.lastUsedAt || it.createdAt || 0);
+    if (delTs > 0 && delTs >= ts) continue;
+    const prev = map.get(it.id);
+    if (!prev || ts >= Number(prev.updatedAt || prev.lastUsedAt || prev.createdAt || 0)) {
+      map.set(it.id, cloneJson(it));
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeDropKeyVaults(localDk, remoteDk, AuthLib) {
+  if (AuthLib && typeof AuthLib.mergeVaults === 'function') {
+    const merged = AuthLib.mergeVaults(localDk || {}, remoteDk || {});
+    if (Array.isArray(localDk?.items) || Array.isArray(remoteDk?.items)) {
+      merged.items = mergeDropKeyItemsById(localDk?.items, remoteDk?.items, merged.deletedIds || {});
+    }
+    return merged;
+  }
+  const deleted = { ...(remoteDk?.deletedIds || {}), ...(localDk?.deletedIds || {}) };
+  return {
+    ...(remoteDk || {}),
+    ...(localDk || {}),
+    deletedIds: deleted,
+    items: mergeDropKeyItemsById(localDk?.items, remoteDk?.items, deleted),
+    logins: mergeDropKeyItemsById(localDk?.logins, remoteDk?.logins, deleted),
+    passkeys: mergeDropKeyItemsById(localDk?.passkeys, remoteDk?.passkeys, deleted),
+    cards: mergeDropKeyItemsById(localDk?.cards, remoteDk?.cards, deleted),
+    identities: mergeDropKeyItemsById(localDk?.identities, remoteDk?.identities, deleted),
+    notes: mergeDropKeyItemsById(localDk?.notes, remoteDk?.notes, deleted),
+    updatedAt: Date.now(),
+  };
+}
+
 export async function restoreUnifiedBundle(ctx = {}, decryptedBundle, opts = {}) {
   if (!decryptedBundle || !decryptedBundle.payload) {
     throw new Error('খালি বা অবৈধ বান্ডেল');
@@ -287,16 +332,16 @@ export async function restoreUnifiedBundle(ctx = {}, decryptedBundle, opts = {})
     report.authproMerged = true;
   }
 
-  // 2. DropKey (merge ONLY when unlocked using tombstone-aware DropKeyAuth.mergeVaults)
+  // 2. DropKey (conflict-free per-item updatedAt + deletedAt tombstone merge when unlocked)
   if (p.dropkey) {
     let mergedDk = false;
-    if (C && C.getSession && C.loadVault && C.saveVault && A && A.mergeVaults) {
+    if (C && C.getSession && C.loadVault && C.saveVault) {
       try {
         const sess = await C.getSession();
         if (sess && sess.key) {
           const localDk = opts.localDropKeyVault || await C.loadVault(sess.key, sess.storageKey);
           const beforeDk = Array.isArray(localDk?.logins) ? localDk.logins.length : 0;
-          const nextDk = A.mergeVaults(localDk, p.dropkey);
+          const nextDk = mergeDropKeyVaults(localDk, p.dropkey, A);
           const afterDk = Array.isArray(nextDk?.logins) ? nextDk.logins.length : 0;
           report.addedDropKey = Math.max(0, afterDk - beforeDk);
           await C.saveVault(nextDk, sess.key, sess.salt, sess.storageKey);

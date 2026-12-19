@@ -303,11 +303,18 @@
 
   function mergeById(localArr, remoteArr, deleted, customMerger = null) {
     const map = new Map();
-    for (const item of [...(remoteArr || []), ...(localArr || [])]) {
+    const allItems = [...(remoteArr || []), ...(localArr || [])];
+    // Collect per-item deletedAt tombstones so deletions survive even without global deletedIds map
+    for (const item of allItems) {
+      if (!item || !item.id || !item.deletedAt) continue;
+      const dts = Number(item.deletedAt) || 0;
+      if (dts > (Number(deleted[item.id]) || 0)) deleted[item.id] = dts;
+    }
+    for (const item of allItems) {
       if (!item || !item.id) continue;
-      const delTs = deleted[item.id] || 0;
+      const delTs = Number(deleted[item.id] || item.deletedAt || 0);
       const itemTs = Number(item.updatedAt || item.lastUsedAt || item.createdAt) || 0;
-      if (delTs > itemTs) continue;
+      if (delTs > 0 && delTs >= itemTs) continue;
       const prev = map.get(item.id);
       if (!prev) map.set(item.id, { ...item });
       else if (customMerger) map.set(item.id, customMerger(prev, item));
@@ -460,7 +467,7 @@
     } catch (_) {}
     await chrome.storage.local.remove([SYNC_META_KEY, 'dk_pending_v3', 'dk_pending_map_v9', 'vkBgDriveSession_v1', 'omOauthRefreshEnv_v1', 'omOauthNeedsReauth_v1']);
     try { if (typeof localStorage !== 'undefined') localStorage.removeItem('authpro.google.v1'); } catch (_) {}
-    try { await chrome.storage.session.remove(['dropkey_ram_session_v10', 'dk_launch_targets_v9', 'dk_pending_map_v9', 'dk_pin_guard_v9', 'dkExpectedClipboardText']); } catch (_) {}
+    try { await chrome.storage.session.remove(['dropkey_session_v9', 'dropkey_ram_session_v10', 'dk_launch_targets_v9', 'dk_pending_map_v9', 'dk_pin_guard_v9', 'dkExpectedClipboardText']); } catch (_) {}
     try {
       if (chrome.privacy && chrome.privacy.services) {
         for (const svc of [

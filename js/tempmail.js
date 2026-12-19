@@ -7,6 +7,7 @@ import { autofillEmailInActiveTab, autofillOtpInActiveTab, autofillSignupComboIn
 import { genPassword } from './passgen.js';
 import { ic } from './icons.js';
 import { sevenColor } from './site.js';
+import { decodeQrFromImageData } from './qr-decode.js';
 
 const DEFAULT_SERVER = TEMP_MAIL_CONFIG.serverUrl || 'https://omnikey-tempmail.omnikey-mdsafi.workers.dev';
 
@@ -421,13 +422,245 @@ export function createTempMailController(container) {
       await setExtStorage({ activeAddr: newAddr, activeAddrId: res.address.id, recentAddrs: state.recentAddrs });
       chrome.runtime?.sendMessage?.({ type: 'ADDRESS_CHANGED', addr: newAddr }).catch?.(() => {});
       await copyText(newAddr);
-      chrome.runtime?.sendMessage?.({ type: 'START_TURBO_WATCH' }).catch?.(() => {});
+      chrome.runtime?.sendMessage?.({ type: 'START_TURBO_WATCH', ms: 240000 }).catch?.(() => {});
       if (active) render();
       toast(`✓ তৈরি ও কপি হয়েছে: ${newAddr}`);
       await fetchMessages(false);
     } catch (e) {
       toast(e.message || 'নতুন ঠিকানা তৈরি ব্যর্থ হয়েছে');
     }
+  }
+
+  async function generateSiteNamedAddress() {
+    let host = '';
+    try {
+      const tabs = await chrome.tabs?.query?.({ active: true, lastFocusedWindow: true });
+      const tab = tabs?.[0];
+      if (tab?.url && /^https?:/i.test(tab.url)) {
+        host = new URL(tab.url).hostname.toLowerCase();
+      }
+    } catch {}
+    if (!host) return generateRandomAddress();
+    toast('সাইটের নামে মেইল তৈরি হচ্ছে…', '', null, 1200);
+    try {
+      const domainChoice = state.prefDomain === -1 ? 'random' : state.domains[state.prefDomain] || 'random';
+      const res = await api('/api/addresses', { method: 'POST', body: JSON.stringify({ domain: domainChoice, site: host }) });
+      const newAddr = res.address.addr;
+      state.activeAddr = newAddr;
+      state.activeAddrId = res.address.id;
+      state.recentAddrs = [newAddr, ...(state.recentAddrs || []).filter((x) => x !== newAddr)].slice(0, 8);
+      await setExtStorage({ activeAddr: newAddr, activeAddrId: res.address.id, recentAddrs: state.recentAddrs });
+      chrome.runtime?.sendMessage?.({ type: 'ADDRESS_CHANGED', addr: newAddr }).catch?.(() => {});
+      await copyText(newAddr);
+      chrome.runtime?.sendMessage?.({ type: 'START_TURBO_WATCH', ms: 240000 }).catch?.(() => {});
+      if (active) render();
+      toast(`🎯 সাইট মেইল তৈরি ও কপি হয়েছে: ${newAddr}`);
+      await fetchMessages(false);
+    } catch (e) {
+      toast(e.message || 'সাইট মেইল তৈরি ব্যর্থ হয়েছে');
+    }
+  }
+
+  async function openStatsModal() {
+    const m = openModal(`<h3>📊 Temp Mail স্ট্যাটস</h3><p class="hint">লোড হচ্ছে…</p>`);
+    try {
+      const res = await api('/api/stats');
+      const s = res.stats || {};
+      m.el.innerHTML = `
+        <h3>📊 Extension Temp Mail স্ট্যাটস</h3>
+        <div class="check-list" style="margin:10px 0">
+          <div class="menu-item"><span><b>📧 সক্রিয় ঠিকানা</b></span><span class="badge-count">${toBn(s.totalAddresses || 0)}</span></div>
+          <div class="menu-item"><span><b>📬 মোট মেসেজ</b></span><span class="badge-count">${toBn(s.totalMessages || 0)}</span></div>
+          <div class="menu-item"><span><b>🔑 OTP মেসেজ</b></span><span class="badge-count">${toBn(s.otpMessages || 0)}</span></div>
+          <div class="menu-item"><span><b>⭐ পিন করা মেইল</b></span><span class="badge-count">${toBn(s.pinnedMessages || 0)}</span></div>
+          <div class="menu-item"><span><b>🚫 ব্লক / মিউট রুল</b></span><span class="badge-count">${toBn(s.blockedRules || 0)}</span></div>
+        </div>
+        <button class="btn primary block" id="stClose">ঠিক আছে</button>`;
+      m.el.querySelector('#stClose').onclick = () => m.close();
+    } catch (e) {
+      m.el.innerHTML = `<h3>📊 স্ট্যাটস</h3><p class="hint">লোড ব্যর্থ: ${esc(e.message)}</p>`;
+    }
+  }
+
+  async function openBlocklistModal() {
+    const m = openModal(`<h3>🚫 ব্লক ও মিউট লিস্ট</h3><p class="hint">লোড হচ্ছে…</p>`);
+    const loadRules = async () => {
+      try {
+        const res = await api('/api/blocklist');
+        const rules = res.rules || [];
+        m.el.innerHTML = `
+          <h3>🚫 ব্লক ও মিউট লিস্ট (${toBn(rules.length)})</h3>
+          <div class="field" style="margin-top:8px">
+            <div class="row">
+              <input id="blkInp" placeholder="যেমন: spam.com বা addr@safix.tech">
+              <button class="btn primary sm" id="blkAddBtn" style="flex:none">ব্লক</button>
+            </div>
+          </div>
+          <div class="check-list" style="max-height:220px;overflow:auto;margin:8px 0">
+            ${rules.length ? rules.map((r) => `
+              <div class="menu-item" style="justify-content:space-between">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis"><b>${r.kind === 'address' ? '🔕' : '🚫'} ${esc(r.pattern)}</b><small>${r.kind === 'address' ? 'মিউট ঠিকানা' : 'ব্লক সেন্ডার'}</small></span>
+                <button type="button" class="mini" data-unblk="${esc(r.id)}" style="width:auto;padding:2px 8px;color:var(--ok)">আনব্লক</button>
+              </div>`).join('') : '<p class="hint" style="text-align:center;padding:12px">কোনো ব্লক রুল নেই</p>'}
+          </div>
+          <button class="btn block" id="blkClose">বন্ধ করুন</button>`;
+        m.el.querySelector('#blkClose').onclick = () => m.close();
+        m.el.querySelector('#blkAddBtn').onclick = async () => {
+          const pat = m.el.querySelector('#blkInp').value.trim().toLowerCase();
+          if (pat.length < 3) return toast('সঠিক ডোমেইন বা ইমেইল লিখুন');
+          const kind = pat.endsWith('@safix.tech') || pat.endsWith('@mdsafiislam.tech') ? 'address' : 'sender';
+          try {
+            await api('/api/blocklist', { method: 'POST', body: JSON.stringify({ kind, pattern: pat }) });
+            toast(`🚫 ব্লক করা হয়েছে: ${pat}`);
+            await loadRules();
+          } catch (e) { toast(e.message || 'ব্লক ব্যর্থ'); }
+        };
+        m.el.querySelectorAll('[data-unblk]').forEach((b) => (b.onclick = async () => {
+          try {
+            await api(`/api/blocklist/${encodeURIComponent(b.dataset.unblk)}`, { method: 'DELETE' });
+            toast('✅ আনব্লক করা হয়েছে');
+            await loadRules();
+          } catch { toast('আনব্লক ব্যর্থ'); }
+        }));
+      } catch (e) {
+        m.el.innerHTML = `<h3>🚫 ব্লকলিস্ট</h3><p class="hint">লোড ব্যর্থ: ${esc(e.message)}</p>`;
+      }
+    };
+    await loadRules();
+  }
+
+  async function openRulesModal() {
+    const m = openModal(`<h3>⚙️ স্মার্ট মেইল রুলস</h3><p class="hint">লোড হচ্ছে…</p>`);
+    const loadSmartRules = async () => {
+      try {
+        const res = await api('/api/rules');
+        const rules = Array.isArray(res.rules) ? res.rules : [];
+        const actLbl = { pin: '⭐ অটো-পিন', route_ext: '🖥️ শুধু Extension', route_bot: '🤖 শুধু Telegram Bot', mute: '🔕 মিউট' };
+        m.el.innerHTML = `
+          <h3>⚙️ স্মার্ট মেইল রুলস (${toBn(rules.length)})</h3>
+          <p class="hint">ওয়াইল্ডকার্ড (*) ব্যবহার করে নির্দিষ্ট প্রেরক, ঠিকানা বা বিষয়ের মেইল অটো-পিন, রাউট বা মিউট করুন।</p>
+          <div class="field" style="margin-top:8px">
+            <div class="row" style="gap:5px;flex-wrap:wrap">
+              <select id="rlField" style="width:auto;padding:6px 8px">
+                <option value="from">From</option>
+                <option value="to">To</option>
+                <option value="subject">Subject</option>
+              </select>
+              <input id="rlPat" placeholder="যেমন: *github* বা *otp*" style="flex:1;min-width:120px">
+              <select id="rlAct" style="width:auto;padding:6px 8px">
+                <option value="pin">⭐ পিন</option>
+                <option value="route_ext">🖥️ Ext</option>
+                <option value="route_bot">🤖 Bot</option>
+                <option value="mute">🔕 মিউট</option>
+              </select>
+            </div>
+            <button type="button" class="btn primary sm block" id="rlAddBtn" style="margin-top:6px">➕ রুল যোগ করুন</button>
+          </div>
+          <div class="check-list" style="max-height:220px;overflow:auto;margin:8px 0">
+            ${rules.length ? rules.map((r) => `
+              <div class="menu-item" style="justify-content:space-between;gap:6px">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis">
+                  <b>${esc(actLbl[r.action] || r.action)}</b>
+                  <small style="font-family:ui-monospace,Menlo,monospace">${esc(r.match_field || r.matchField || 'from')}: ${esc(r.pattern)}</small>
+                </span>
+                <button type="button" class="mini" data-delrule="${esc(r.id)}" style="width:auto;padding:2px 8px;color:var(--danger)">মুছুন</button>
+              </div>`).join('') : '<p class="hint" style="text-align:center;padding:12px">কোনো স্মার্ট রুল নেই</p>'}
+          </div>
+          <button class="btn block" id="rlClose">বন্ধ করুন</button>`;
+        m.el.querySelector('#rlClose').onclick = () => m.close();
+        m.el.querySelector('#rlAddBtn').onclick = async () => {
+          const matchField = m.el.querySelector('#rlField').value;
+          const pattern = m.el.querySelector('#rlPat').value.trim().toLowerCase();
+          const action = m.el.querySelector('#rlAct').value;
+          if (pattern.length < 2) return toast('সঠিক প্যাটার্ন লিখুন (কমপক্ষে ২ অক্ষর)');
+          try {
+            await api('/api/rules', { method: 'POST', body: JSON.stringify({ matchField, pattern, action }) });
+            toast('⚙️ স্মার্ট রুল সেভ হয়েছে ✓');
+            await loadSmartRules();
+          } catch (e) { toast(e.message || 'রুল যোগ ব্যর্থ'); }
+        };
+        m.el.querySelectorAll('[data-delrule]').forEach((b) => (b.onclick = async () => {
+          try {
+            await api(`/api/rules/${encodeURIComponent(b.dataset.delrule)}`, { method: 'DELETE' });
+            toast('🗑️ রুল মুছে ফেলা হয়েছে');
+            await loadSmartRules();
+          } catch { toast('মুছতে ব্যর্থ হয়েছে'); }
+        }));
+      } catch (e) {
+        m.el.innerHTML = `<h3>⚙️ স্মার্ট মেইল রুলস</h3><p class="hint">লোড ব্যর্থ: ${esc(e.message)}</p>`;
+      }
+    };
+    await loadSmartRules();
+  }
+
+  async function decodeQrFromDataUrl(dataUrl) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const maxDim = 900;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+          const w = Math.max(16, Math.round(img.width * scale));
+          const h = Math.max(16, Math.round(img.height * scale));
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d', { willReadFrequently: true });
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const id = ctx.getImageData(0, 0, w, h);
+          resolve(decodeQrFromImageData(id.data, w, h) || '');
+        } catch { resolve(''); }
+      };
+      img.onerror = () => resolve('');
+      img.src = dataUrl;
+    });
+  }
+
+  function triggerAddOtpAuthUri(uri) {
+    const clean = String(uri || '').trim();
+    if (!clean.startsWith('otpauth://') && !clean.startsWith('otpauth-migration://')) {
+      return toast('বৈধ otpauth:// QR/লিংক পাওয়া যায়নি');
+    }
+    try {
+      window.dispatchEvent(new CustomEvent('spectra-add-otpauth', { detail: { uri: clean } }));
+    } catch {}
+    copyText(clean);
+    toast('🛡️ 2FA URI কপি ও AuthPro-তে পাঠানো হয়েছে — Add পেজ থেকে কনফার্ম করুন ✓');
+  }
+
+  async function routeAddressToBot(targetAddr) {
+    const addr = String(targetAddr || state.activeAddr || '').trim().toLowerCase();
+    if (!addr) return;
+    try {
+      await api('/api/addresses/route', { method: 'POST', body: JSON.stringify({ addr, target: 'bot' }) });
+      toast(`🔀 ${addr} এখন Telegram Bot-এ রাউট হয়েছে!`);
+    } catch (e) {
+      toast(e.message || 'রাউটিং সুইচ ব্যর্থ হয়েছে');
+    }
+  }
+
+  async function openSafeCleanModal() {
+    const m = openModal(`
+      <h3>🧹 স্মার্ট ক্লিনআপ</h3>
+      <p class="hint">⭐ পিন করা মেইলগুলো কখনো মুছবে না।</p>
+      <div class="check-list" style="margin:10px 0">
+        <button class="menu-item" id="clRead"><span><b>🧹 শুধু পড়া মেসেজ মুছুন</b><small>অপঠিত ও পিন করা মেইল থাকবে</small></span></button>
+        <button class="menu-item" id="clAll"><span><b>🗑️ পিন বাদে সব মেসেজ মুছুন</b><small>শুধু ⭐ পিন করা মেইল নিরাপদ থাকবে</small></span></button>
+      </div>
+      <button class="btn block" id="clCancel">বাতিল</button>`);
+    m.el.querySelector('#clCancel').onclick = () => m.close();
+    const runClean = async (mode) => {
+      try {
+        const res = await api(`/api/messages?mode=${mode}&keepPinned=1`, { method: 'DELETE' });
+        m.close();
+        toast(`🧹 ${toBn(res.deletedMessages || 0)}টি মেসেজ পরিষ্কার হয়েছে (পিন নিরাপদ)`);
+        await fetchMessages(true);
+      } catch (e) { toast(e.message || 'ক্লিনআপ ব্যর্থ'); }
+    };
+    m.el.querySelector('#clRead').onclick = () => runClean('read');
+    m.el.querySelector('#clAll').onclick = () => runClean('all');
   }
 
   async function sendTestOtp() {
@@ -446,7 +679,7 @@ export function createTempMailController(container) {
     const m = openModal(`
       <h3>${ic('pencil')} কাস্টম ইমেইল তৈরি</h3>
       <div class="field"><label>পছন্দের নাম (User Name)</label>
-        <div class="row"><input id="cName" placeholder="যেমন: ariyan.dev"><button class="btn sm" id="cRand" style="flex:none">র‍্যান্ডম</button></div>
+        <div class="row"><input id="cName" placeholder="যেমন: ariyan.dev"><button class="btn sm" id="cSite" style="flex:none" title="বর্তমান ওয়েবসাইটের নাম">🎯 সাইট</button><button class="btn sm" id="cRand" style="flex:none">র‍্যান্ডম</button></div>
       </div>
       <div class="field"><label>ডোমেইন বেছে নিন</label>
         <select id="cDom">
@@ -466,6 +699,20 @@ export function createTempMailController(container) {
       <button class="btn primary block" id="cSub">ঠিকানা তৈরি ও কপি করুন</button>`);
     m.el.querySelector('#cRand').onclick = () => {
       m.el.querySelector('#cName').value = `user.${Math.random().toString(36).slice(2, 8)}`;
+    };
+    m.el.querySelector('#cSite').onclick = async () => {
+      try {
+        const tabs = await chrome.tabs?.query?.({ active: true, lastFocusedWindow: true });
+        const tab = tabs?.[0];
+        if (!tab?.url || !/^https?:/i.test(tab.url)) return toast('সক্রিয় ওয়েবসাইট পাওয়া যায়নি');
+        const host = new URL(tab.url).hostname.toLowerCase().replace(/^(www|app|auth|login|accounts|account|mail|my)\./, '');
+        const prefix = (host.split('.')[0] || '').replace(/[^a-z0-9]/g, '').slice(0, 12);
+        if (prefix.length >= 2) {
+          m.el.querySelector('#cName').value = `${prefix}.${Math.floor(100 + Math.random() * 900)}`;
+          const lblEl = m.el.querySelector('#cLbl');
+          if (lblEl && !lblEl.value.trim()) lblEl.value = prefix.charAt(0).toUpperCase() + prefix.slice(1);
+        }
+      } catch { toast('সাইটের নাম পাওয়া যায়নি'); }
     };
     m.el.querySelectorAll('[data-ttl]').forEach((b) => (b.onclick = () => {
       selectedTtl = Number(b.dataset.ttl) || 0;
@@ -531,6 +778,54 @@ export function createTempMailController(container) {
     m.el.querySelector('#cpQr').onclick = async () => { await copyText(state.activeAddr); m.close(); toast('ঠিকানা কপি হয়েছে ✓'); };
   }
 
+  async function openSiteMailHistoryModal() {
+    let map = {};
+    try {
+      const d = await getExtStorage(['vkSiteMailMap']);
+      map = d.vkSiteMailMap && typeof d.vkSiteMailMap === 'object' ? d.vkSiteMailMap : {};
+    } catch {}
+    const renderHist = () => {
+      const entries = Object.entries(map)
+        .filter(([, v]) => v && v.addr)
+        .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0));
+      return `
+        <h3>${ic('globe')} সাইট → Temp Mail ডিরেক্টরি <span class="badge-count">${entries.length}</span></h3>
+        <p class="hint">কোন সাইটে কোন Temp Mail ব্যবহার করেছিলেন তা এক নজরে দেখুন — ১ ক্লিকে কপি, ফিল্টার বা মুছুন।</p>
+        ${entries.length ? `<div class="check-list" style="max-height:300px;overflow-y:auto">
+          ${entries.map(([host, info]) => `
+            <div class="check-item" style="align-items:center;gap:6px">
+              <div class="ci-info" style="min-width:0">
+                <b>${esc(host)}</b>
+                <small style="font-family:ui-monospace,Menlo,monospace;word-break:break-all">${esc(info.addr)}</small>
+              </div>
+              <button type="button" class="mini" data-smcp="${esc(info.addr)}" title="কপি">${ic('copy', 'sm')}</button>
+              <button type="button" class="mini" data-smflt="${esc(info.addr)}" title="ইনবক্সে খুঁজুন">${ic('search', 'sm')}</button>
+              <button type="button" class="mini" data-smdel="${esc(host)}" title="মুছুন">${ic('close', 'sm')}</button>
+            </div>`).join('')}
+        </div>` : '<p class="hint" style="text-align:center;padding:18px 0">এখনো কোনো সাইটের Temp Mail রেকর্ড নেই। কোনো সাইটে মেইল ফিল করলেই এখানে সেভ হবে।</p>'}`;
+    };
+    const m = openModal(renderHist());
+    const bindHist = () => {
+      m.el.querySelectorAll('[data-smcp]').forEach((b) => (b.onclick = async () => {
+        await copyText(b.dataset.smcp);
+        toast(`✓ কপি হয়েছে: ${b.dataset.smcp}`);
+      }));
+      m.el.querySelectorAll('[data-smflt]').forEach((b) => (b.onclick = () => {
+        state.searchOpen = true;
+        state.searchQuery = b.dataset.smflt;
+        m.close();
+        render();
+      }));
+      m.el.querySelectorAll('[data-smdel]').forEach((b) => (b.onclick = async () => {
+        delete map[b.dataset.smdel];
+        await setExtStorage({ vkSiteMailMap: map });
+        m.el.innerHTML = renderHist();
+        bindHist();
+      }));
+    };
+    bindHist();
+  }
+
   function openMailSettingsModal() {
     const m = openModal(`
       <h3>${ic('gear')} মেইল সেটিংস</h3>
@@ -570,6 +865,7 @@ export function createTempMailController(container) {
         patch.clientId = newCid;
         patch.activeAddr = '';
         patch.activeAddrId = '';
+        patch.mailClientIdManualAt = Date.now();
         chrome.runtime?.sendMessage?.({ type: 'CLIENT_ID_UPDATED', clientId: newCid }).catch?.(() => {});
       }
       if (Object.keys(patch).length) await setExtStorage(patch);
@@ -611,7 +907,7 @@ export function createTempMailController(container) {
     return pr;
   }
   function prefetchTop(n = 2) {
-    try { if (navigator.connection?.saveData) return; } catch {}
+    if (navigator.connection?.saveData) return;
     (state.messages || []).slice(0, n).forEach((m) => { if (m?.id && !fullCache.has(m.id)) loadFull(m.id).catch(() => {}); });
   }
 
@@ -634,7 +930,12 @@ export function createTempMailController(container) {
           <b>আসল মেসেজ</b>
           <small>${esc(formatBengaliTime(summaryMsg.date))} • মূল ইমেইল</small>
         </div>
-        <button type="button" class="icon-btn" id="frDel" title="মুছুন" style="color:var(--danger)">${ic('trash')}</button>
+        <div style="display:flex;align-items:center;gap:4px">
+          <button type="button" class="icon-btn" id="frPin" title="${summaryMsg.pinned ? 'আনপিন করুন' : 'চিরস্থায়ী পিন করুন'}" style="font-size:15px">${summaryMsg.pinned ? '⭐' : '☆'}</button>
+          <button type="button" class="icon-btn" id="frRouteBot" title="এই ঠিকানা Telegram Bot-এ পাঠান" style="font-size:14px">🔀</button>
+          <button type="button" class="icon-btn" id="frBlock" title="সেন্ডার ব্লক / ঠিকানা মিউট" style="font-size:14px">🚫</button>
+          <button type="button" class="icon-btn" id="frDel" title="মুছুন" style="color:var(--danger)">${ic('trash')}</button>
+        </div>
       </header>
       <div class="fr-body">
         <h3 class="fr-subject">${esc(summaryMsg.subject || '(কোনো বিষয় নেই)')}</h3>
@@ -647,7 +948,9 @@ export function createTempMailController(container) {
           </div>
         </div>
         <div id="frOtpBox" class="hidden"></div>
+        <div id="frOtpAuthBox" class="hidden"></div>
         <div id="frLinkBox" class="hidden"></div>
+        <div id="frAttachBox" class="hidden"></div>
         <div class="section-head" style="margin:6px 0">
           <span>মূল বার্তা (যেভাবে এসেছে)</span>
           <div style="display:flex;align-items:center;gap:6px">
@@ -679,6 +982,56 @@ export function createTempMailController(container) {
     };
     document.addEventListener('keydown', onKey);
     reader.querySelector('#frBack').onclick = closeReader;
+    const pinBtn = reader.querySelector('#frPin');
+    if (pinBtn) {
+      pinBtn.onclick = async () => {
+        try {
+          const res = await api(`/api/messages/${encodeURIComponent(summaryMsg.id)}/pin`, { method: 'POST', body: JSON.stringify({}) });
+          summaryMsg.pinned = Boolean(res.pinned);
+          const inList = state.messages.find((x) => x.id === summaryMsg.id);
+          if (inList) inList.pinned = summaryMsg.pinned;
+          pinBtn.textContent = summaryMsg.pinned ? '⭐' : '☆';
+          pinBtn.title = summaryMsg.pinned ? 'আনপিন করুন' : 'চিরস্থায়ী পিন করুন';
+          render();
+          toast(summaryMsg.pinned ? '⭐ মেইল পিন হয়েছে (৭ দিনে মুছবে না)' : '✖️ আনপিন করা হয়েছে');
+        } catch { toast('পিন আপডেট ব্যর্থ'); }
+      };
+    }
+    const routeBtn = reader.querySelector('#frRouteBot');
+    if (routeBtn) {
+      routeBtn.onclick = () => routeAddressToBot(summaryMsg.to || summaryMsg.addr || state.activeAddr);
+    }
+    const blkBtn = reader.querySelector('#frBlock');
+    if (blkBtn) {
+      blkBtn.onclick = async () => {
+        const from = String(summaryMsg.from || '');
+        const dm = from.match(/@([a-z0-9.-]+\.[a-z]{2,})/i);
+        const senderPat = dm ? dm[1].toLowerCase() : from.trim().toLowerCase();
+        const rcpt = String(summaryMsg.to || summaryMsg.addr || '').trim().toLowerCase();
+        const bm = openModal(`
+          <h3>🚫 ব্লক / মিউট</h3>
+          <div class="check-list" style="margin:10px 0">
+            ${senderPat ? `<button class="menu-item" id="bSender"><span><b>🚫 সেন্ডার ব্লক করুন</b><small>${esc(senderPat)}</small></span></button>` : ''}
+            ${rcpt ? `<button class="menu-item" id="bAddr"><span><b>🔕 এই ঠিকানা মিউট করুন</b><small>${esc(rcpt)}</small></span></button>` : ''}
+          </div>
+          <button class="btn block" id="bCancel">বাতিল</button>`);
+        bm.el.querySelector('#bCancel').onclick = () => bm.close();
+        bm.el.querySelector('#bSender')?.addEventListener('click', async () => {
+          try {
+            await api('/api/blocklist', { method: 'POST', body: JSON.stringify({ kind: 'sender', pattern: senderPat }) });
+            bm.close();
+            toast(`🚫 সেন্ডার ব্লক করা হয়েছে: ${senderPat}`);
+          } catch { toast('ব্লক ব্যর্থ হয়েছে'); }
+        });
+        bm.el.querySelector('#bAddr')?.addEventListener('click', async () => {
+          try {
+            await api('/api/blocklist', { method: 'POST', body: JSON.stringify({ kind: 'address', pattern: rcpt }) });
+            bm.close();
+            toast(`🔕 ঠিকানা মিউট করা হয়েছে: ${rcpt}`);
+          } catch { toast('মিউট ব্যর্থ হয়েছে'); }
+        });
+      };
+    }
     reader.querySelector('#frDel').onclick = async () => {
       try {
         await api(`/api/messages/${encodeURIComponent(summaryMsg.id)}`, { method: 'DELETE' });
@@ -698,29 +1051,109 @@ export function createTempMailController(container) {
       catch (e1) { full = await loadFull(summaryMsg.id, true); } // one quick retry
       if (!document.body.contains(reader)) return;
 
-      if (full.otp) {
+      const allCodes = Array.isArray(full.codes) && full.codes.length ? full.codes : (full.otp ? [full.otp] : []);
+      if (allCodes.length) {
+        const primaryCode = allCodes[0];
+        const extraCodes = allCodes.slice(1, 6);
         const box = reader.querySelector('#frOtpBox');
         box.className = 'fr-otp-card';
         box.innerHTML = `
-          <div><small>ভেরিফিকেশন কোড (OTP)</small><strong>${esc(full.otp)}</strong></div>
-          <div style="display:flex;gap:6px">
-            <button class="btn primary sm" id="frFillOtp">${ic('boltFull','sm')} অটো-ফিল</button>
-            <button class="btn sm" id="frCopyOtp">${ic('copy','sm')} কপি</button>
+          <div style="width:100%">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <div><small>ভেরিফিকেশন কোড (OTP)</small><strong>${esc(primaryCode)}</strong></div>
+              <div style="display:flex;gap:6px">
+                <button class="btn primary sm" id="frFillOtp">${ic('boltFull','sm')} অটো-ফিল</button>
+                <button class="btn sm" id="frCopyOtp">${ic('copy','sm')} কপি</button>
+              </div>
+            </div>
+            ${extraCodes.length ? `
+              <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,.25)">
+                ${extraCodes.map((c) => `<button type="button" class="btn sm" data-extracode="${esc(c)}" style="font-family:ui-monospace,Menlo,monospace">🔑 ${esc(c)}</button>`).join('')}
+              </div>` : ''}
           </div>`;
         box.querySelector('#frFillOtp').onclick = async () => {
-          const copied = await copyText(full.otp);
-          if (copied && pendingOtp?.otp === full.otp) pendingOtp = null;
+          const copied = await copyText(primaryCode);
+          if (copied && pendingOtp?.otp === primaryCode) pendingOtp = null;
           try {
-            const ok = await autofillOtpInActiveTab(full.otp);
-            if (ok) toast(`OTP ${full.otp} অটো-ফিল হয়েছে ⚡`);
-            else toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`);
-          } catch { toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`); }
+            const ok = await autofillOtpInActiveTab(primaryCode);
+            if (ok) toast(`OTP ${primaryCode} অটো-ফিল হয়েছে ⚡`);
+            else toast(copied ? `OTP ${primaryCode} কপি হয়েছে ✓` : `OTP ${primaryCode} কপি ব্যর্থ হয়েছে`);
+          } catch { toast(copied ? `OTP ${primaryCode} কপি হয়েছে ✓` : `OTP ${primaryCode} কপি ব্যর্থ হয়েছে`); }
         };
         box.querySelector('#frCopyOtp').onclick = async () => {
-          const copied = await copyText(full.otp);
-          if (copied && pendingOtp?.otp === full.otp) pendingOtp = null;
-          toast(copied ? `OTP ${full.otp} কপি হয়েছে ✓` : `OTP ${full.otp} কপি ব্যর্থ হয়েছে`);
+          const copied = await copyText(primaryCode);
+          if (copied && pendingOtp?.otp === primaryCode) pendingOtp = null;
+          toast(copied ? `OTP ${primaryCode} কপি হয়েছে (৩০ সেকেন্ডে ক্লিয়ার) ✓` : `OTP ${primaryCode} কপি ব্যর্থ হয়েছে`);
         };
+        box.querySelectorAll('[data-extracode]').forEach((cb) => (cb.onclick = async () => {
+          const c = cb.dataset.extracode;
+          const ok = await copyText(c);
+          toast(ok ? `🔑 কোড ${c} কপি হয়েছে (৩০ সেকেন্ডে ক্লিয়ার) ✓` : 'কপি ব্যর্থ হয়েছে');
+        }));
+      }
+
+      const otpauthList = Array.isArray(full.otpauthUris) ? full.otpauthUris : [];
+      if (otpauthList.length) {
+        const oaBox = reader.querySelector('#frOtpAuthBox');
+        if (oaBox) {
+          oaBox.className = 'fr-link-card';
+          oaBox.innerHTML = `
+            <div style="font-size:11.5px;font-weight:700;margin-bottom:6px;color:var(--ok)">🛡️ এই ইমেইলে ${toBn(otpauthList.length)}টি 2FA সেটআপ লিংক পাওয়া গেছে</div>
+            <div style="display:flex;flex-direction:column;gap:5px">
+              ${otpauthList.map((u, i) => `<button type="button" class="btn primary sm block" data-oauri="${i}">🛡️ ইমেইলের 2FA কোড যোগ করুন${otpauthList.length > 1 ? ` #${i + 1}` : ''}</button>`).join('')}
+            </div>`;
+          oaBox.querySelectorAll('[data-oauri]').forEach((b) => (b.onclick = () => {
+            const uri = otpauthList[Number(b.dataset.oauri)];
+            if (uri) triggerAddOtpAuthUri(uri);
+          }));
+        }
+      }
+
+      const attachments = Array.isArray(full.attachments) ? full.attachments : [];
+      if (attachments.length) {
+        const atBox = reader.querySelector('#frAttachBox');
+        if (atBox) {
+          atBox.className = 'fr-link-card';
+          atBox.innerHTML = `
+            <div style="font-size:11.5px;font-weight:700;margin-bottom:6px">📎 অ্যাটাচমেন্ট (${toBn(attachments.length)})</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              ${attachments.map((att, i) => {
+                const isImg = /^image\//i.test(att.mime || '') && att.dataUrl;
+                const isTxt = Boolean(att.textPreview);
+                const kb = att.size ? ` · ${(att.size / 1024).toFixed(1)} KB` : '';
+                return `<div style="border:1px solid var(--border-soft,rgba(148,163,184,.25));border-radius:10px;padding:7px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:${(isImg || isTxt) ? '6px' : '0'}">
+                    <span style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isImg ? '🖼️' : '📄'} ${esc(att.filename || 'file')}<small style="opacity:.7">${kb}</small></span>
+                    <div style="display:flex;gap:4px;flex:none">
+                      ${isImg ? `<button type="button" class="btn sm" data-qratt="${i}">📷 QR → 2FA</button>` : ''}
+                      ${att.dataUrl ? `<a class="btn sm" href="${esc(att.dataUrl)}" download="${esc(att.filename || 'attachment')}" style="text-decoration:none">⬇️</a>` : ''}
+                      ${isTxt ? `<button type="button" class="btn sm" data-cpatt="${i}">${ic('copy','sm')}</button>` : ''}
+                    </div>
+                  </div>
+                  ${isImg ? `<img src="${esc(att.dataUrl)}" alt="${esc(att.filename || '')}" style="max-width:100%;max-height:180px;border-radius:8px;display:block;object-fit:contain;background:#fff">` : ''}
+                  ${isTxt ? `<pre style="margin:0;padding:6px;font-size:11px;max-height:110px;overflow:auto;background:rgba(15,23,42,.08);border-radius:7px;white-space:pre-wrap;word-break:break-word">${esc(att.textPreview)}</pre>` : ''}
+                </div>`;
+              }).join('')}
+            </div>`;
+          atBox.querySelectorAll('[data-cpatt]').forEach((b) => (b.onclick = async () => {
+            const att = attachments[Number(b.dataset.cpatt)];
+            if (att?.textPreview) { await copyText(att.textPreview); toast('✓ অ্যাটাচমেন্ট টেক্সট কপি হয়েছে'); }
+          }));
+          atBox.querySelectorAll('[data-qratt]').forEach((b) => (b.onclick = async () => {
+            const att = attachments[Number(b.dataset.qratt)];
+            if (!att?.dataUrl) return;
+            b.textContent = '⏳…';
+            const decoded = await decodeQrFromDataUrl(att.dataUrl);
+            b.textContent = '📷 QR → 2FA';
+            if (!decoded) return toast('এই ছবিতে কোনো QR কোড পাওয়া যায়নি');
+            if (decoded.startsWith('otpauth://') || decoded.startsWith('otpauth-migration://')) {
+              triggerAddOtpAuthUri(decoded);
+            } else {
+              await copyText(decoded);
+              toast(`QR স্ক্যান হয়েছে (কপিড): ${decoded.slice(0, 42)}`);
+            }
+          }));
+        }
       }
 
       let foundLink = pickLink(full);
@@ -734,12 +1167,31 @@ export function createTempMailController(container) {
       if (foundLink) {
         const lbox = reader.querySelector('#frLinkBox');
         lbox.className = 'fr-link-card';
+        const warnHtml = full.linkWarning
+          ? `<div style="background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.45);color:#b45309;border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:600;margin-bottom:6px">⚠️ Check URL: ${esc(full.linkWarning)}</div>`
+          : '';
         lbox.innerHTML = `
+          ${warnHtml}
           <div class="fr-link-url">${esc(foundLink)}</div>
-          <div class="row" style="margin-top:6px">
-            <button class="btn primary sm" id="frOpenLink">লিংক ওপেন ${ic('arrowUpRight','sm')}</button>
+          <div class="row" style="margin-top:6px;flex-wrap:wrap">
+            <button class="btn primary sm" id="frBgVerify" title="ব্যাকগ্রাউন্ড ট্যাবে ভেরিফাই করে অটো ক্লোজ হবে">⚡ ব্যাকগ্রাউন্ড ভেরিফাই</button>
+            <button class="btn sm" id="frOpenLink">ওপেন ${ic('arrowUpRight','sm')}</button>
             <button class="btn sm" id="frCopyLink">${ic('copy','sm')} কপি</button>
           </div>`;
+        lbox.querySelector('#frBgVerify').onclick = () => {
+          const btn = lbox.querySelector('#frBgVerify');
+          btn.disabled = true;
+          btn.textContent = '⏳ ভেরিফাই হচ্ছে…';
+          if (chrome.runtime?.sendMessage) {
+            chrome.runtime.sendMessage({ type: 'QUICK_VERIFY_LINK', link: foundLink }, (r) => {
+              btn.disabled = false;
+              btn.textContent = r?.ok ? '✅ ভেরিফাইড' : '⚡ ব্যাকগ্রাউন্ড ভেরিফাই';
+              toast(r?.ok ? '✅ ব্যাকগ্রাউন্ডে ভেরিফাই সম্পন্ন হয়েছে!' : 'ব্যাকগ্রাউন্ড ভেরিফাই ব্যর্থ — ওপেন করে দেখুন');
+            });
+          } else {
+            openUrl(foundLink);
+          }
+        };
         lbox.querySelector('#frOpenLink').onclick = () => openUrl(foundLink);
         lbox.querySelector('#frCopyLink').onclick = async () => { await copyText(foundLink); toast('লিংক কপি হয়েছে ✓'); };
       }
@@ -850,17 +1302,18 @@ export function createTempMailController(container) {
     const unread = all.filter((m) => !m.read).length;
     const otpCount = all.filter((m) => m.otp).length;
     const linkCount = all.filter((m) => !m.otp && pickLink(m)).length;
+    const pinnedCount = all.filter((m) => m.pinned).length;
     const qLower = (state.searchQuery || '').trim().toLowerCase();
     const msgs = all.filter((m) => {
       if (state.filter === 'otp' && !m.otp) return false;
       if (state.filter === 'link' && (m.otp || !pickLink(m))) return false;
+      if (state.filter === 'pinned' && !m.pinned) return false;
       if (qLower) {
         const hay = `${m.to || m.addr || ''} ${m.from || ''} ${m.subject || ''} ${m.otp || ''} ${m.service?.name || ''}`.toLowerCase();
         if (!hay.includes(qLower)) return false;
       }
       return true;
     });
-    const shownMsgs = msgs.slice(0, mailRenderLimit);
 
     const liveLabel = state.liveState === 'live' ? 'লাইভ' : state.liveState === 'offline' ? 'অফলাইন' : 'সংযুক্ত হচ্ছে…';
     const liveCls = state.liveState === 'live' ? 'ok' : state.liveState === 'offline' ? 'warn' : '';
@@ -901,16 +1354,22 @@ export function createTempMailController(container) {
           <button class="btn sm tm-more-btn ${showMore ? 'active' : ''}" id="tmMoreToggle">আরও ${showMore ? '▴' : '▾'}</button>
         </div>
         <div class="mini-muted" style="font-size:10.5px;margin:-2px 0 8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-          <span style="color:var(--ok);font-weight:700">⚡ Catch-All চালু:</span>
-          <span>যেকোনো নাম@${(state.domains || ['safix.tech', 'mdsafiislam.tech']).map((d) => esc(d)).join(' / @')} বসালেই মেইল আসবে</span>
+          <span style="color:var(--ok);font-weight:700">🛡️ আলাদা ইনবক্স:</span>
+          <span>Telegram Bot ও Mini App ইনবক্স একসাথে • Extension ইনবক্স আলাদা</span>
         </div>
 
         ${showMore ? `
           <div class="tm-drawer" id="tmMoreDrawer">
+            <button class="btn sm" id="tmSiteMailBtn" title="বর্তমান সাইটের নামে নতুন মেইল">🎯 সাইট মেইল</button>
             <button class="btn sm" id="tmChooseBtn">${ic('pencil','sm')} বাছুন</button>
             <button class="btn sm" id="tmComboBtn" title="ইমেইল + পাসওয়ার্ড একসাথে তৈরি ও পেজে বসান">${ic('key','sm')} +পাস</button>
             <button class="btn sm" id="tmDomBtn" title="ডোমেইন পরিবর্তন">${ic('globe','sm')} ডোমেইন</button>
-            <button class="btn sm" id="tmSiteHistBtn" title="কোন সাইটে কোন Temp Mail দিয়েছেন">${ic('globe','sm')} সাইট হিস্ট্রি</button>
+            <button class="btn sm" id="tmSiteHistBtn" title="কোন সাইটে কোন মেইল দিয়েছেন">${ic('globe','sm')} সাইট হিস্ট্রি</button>
+            <button class="btn sm" id="tmStatsBtn" title="মেইল স্ট্যাটাস ও পরিসংখ্যান">📊 স্ট্যাটস</button>
+            <button class="btn sm" id="tmRulesBtn" title="স্মার্ট মেইল রুলস (পিন/রাউট/মিউট)">⚙️ রুলস</button>
+            <button class="btn sm" id="tmBlockBtn" title="ব্লক সেন্ডার ও মিউট ঠিকানা">🚫 ব্লকলিস্ট</button>
+            <button class="btn sm" id="tmRouteBotBtn" title="বর্তমান ঠিকানা Telegram Bot-এ রাউট করুন">🔀 বটে পাঠান</button>
+            <button class="btn sm" id="tmCleanBtn" title="পিন করা মেইল রেখে নিরাপদ ক্লিনআপ">🧹 ক্লিন</button>
             <button class="btn sm" id="tmQrBtn" title="QR কোড">${ic('qr','sm')} QR</button>
             <button class="btn sm" id="tmTestOtpBtn" title="টেস্ট OTP পাঠান">${ic('shieldCheck','sm')} টেস্ট OTP</button>
           </div>` : ''}
@@ -930,11 +1389,14 @@ export function createTempMailController(container) {
               <button class="chip ${state.filter === 'all' ? 'active' : ''}" data-f="all">সব ${toBn(all.length)}</button>
               <button class="chip ${state.filter === 'otp' ? 'active' : ''}" data-f="otp">${ic('key','sm')} কোড ${toBn(otpCount)}</button>
               <button class="chip ${state.filter === 'link' ? 'active' : ''}" data-f="link">${ic('link','sm')} লিংক ${toBn(linkCount)}</button>
+              <button class="chip ${state.filter === 'pinned' ? 'active' : ''}" data-f="pinned">⭐ পিন ${toBn(pinnedCount)}</button>
             </div>
           </div>` : ''}
 
         <div class="inbox-list">
-          ${shownMsgs.length ? shownMsgs.map((msg, idx) => {
+          ${msgs.length ? (() => {
+            const visibleMsgs = qLower ? msgs : msgs.slice(0, mailRenderLimit);
+            const cardsHtml = visibleMsgs.map((msg, idx) => {
             const brand = detectBrand(msg.from, msg.subject, msg.service);
             const link = pickLink(msg);
             return `
@@ -942,7 +1404,7 @@ export function createTempMailController(container) {
                 <div class="avatar" style="background:${sevenColor(idx)}">${esc(brand.initial)}</div>
                 <div class="info">
                   <div class="tm-msg-top">
-                    <span class="issuer">${esc(brand.name)}</span>
+                    <span class="issuer">${msg.pinned ? '⭐ ' : ''}${esc(brand.name)}${msg.linkWarning ? ' <span title="সন্দেহজনক লিংক সতর্কতা" style="color:#d97706">⚠️</span>' : ''}</span>
                     <span class="mini-muted">${esc(formatBengaliTime(msg.date))}</span>
                   </div>
                   <div class="name">${esc(msg.subject || '(কোনো বিষয় নেই)')}</div>
@@ -953,14 +1415,18 @@ export function createTempMailController(container) {
                     <small>কোড • কপি</small>
                     <strong>${esc(msg.otp)}</strong>
                   </button>` : link ? `
-                  <button class="tm-link-pill" data-mlink="${esc(link)}">ওপেন ${ic('arrowUpRight','sm')}</button>` : ''}
+                  <button class="tm-link-pill" data-bgverify="${esc(link)}" title="ব্যাকগ্রাউন্ডে ১-ক্লিক ভেরিফাই">⚡ ভেরিফাই</button>` : ''}
               </article>`;
-          }).join('') : `
+          }).join('');
+            const moreBtnHtml = (!qLower && msgs.length > visibleMsgs.length)
+              ? `<button type="button" class="btn sm" id="tmLoadMoreBtn" style="display:block;margin:8px auto 12px">আরও ${toBn(msgs.length - visibleMsgs.length)}টি মেইল দেখুন</button>`
+              : '';
+            return cardsHtml + moreBtnHtml;
+          })() : `
             <div class="empty" style="padding:26px 14px">
               <div class="empty-ico" style="font-size:30px">${ic('antenna')}</div>
               <p style="margin-bottom:4px">${qLower ? 'খোঁজার সাথে কোনো মেসেজ মেলেনি' : 'নতুন মেসেজের অপেক্ষায়…'}</p>
             </div>`}
-          ${msgs.length > shownMsgs.length ? `<button type="button" class="btn sm" id="tmLoadMoreBtn" style="margin:8px auto 4px;display:block">আরও ${toBn(msgs.length - shownMsgs.length)}টি মেইল দেখুন</button>` : ''}
         </div>
       </div>`;
 
@@ -993,10 +1459,11 @@ export function createTempMailController(container) {
     const searchInp = container.querySelector('#tmSearchInp');
     if (searchInp) searchInp.oninput = (e) => {
       state.searchQuery = e.target.value;
-      mailRenderLimit = MAIL_PAGE_SIZE;
       clearTimeout(tmSearchTimer);
-      tmSearchTimer = setTimeout(() => render(), 130);
+      tmSearchTimer = setTimeout(() => { mailRenderLimit = MAIL_PAGE_SIZE; render(); }, 120);
     };
+    const tmLoadMore = container.querySelector('#tmLoadMoreBtn');
+    if (tmLoadMore) tmLoadMore.onclick = () => { mailRenderLimit += MAIL_PAGE_SIZE; render(); };
     const markAllBtn = container.querySelector('#tmMarkReadBtn');
     if (markAllBtn) {
       markAllBtn.onclick = () => {
@@ -1040,7 +1507,9 @@ export function createTempMailController(container) {
           const siteInfo = await rememberSiteTempMail(state.activeAddr);
           let savedToVault = false;
           if (siteInfo?.url) {
-            const sv = await new Promise((res) => chrome.runtime?.sendMessage?.({ t: 'save_signup_combo', url: siteInfo.url, user: state.activeAddr, pass: pw }, (x) => res(x)) || res(null));
+            const sv = chrome.runtime?.sendMessage
+              ? await new Promise((res) => chrome.runtime.sendMessage({ t: 'save_signup_combo', url: siteInfo.url, user: state.activeAddr, pass: pw }, (x) => res(x)))
+              : null;
             savedToVault = Boolean(sv?.ok);
           }
           if (r.emailFilled && r.passFilled) {
@@ -1066,12 +1535,24 @@ export function createTempMailController(container) {
       } catch { toast('ইমেইল কপি হয়েছে ✓'); }
     };
     container.querySelector('#tmRandBtn').onclick = generateRandomAddress;
+    const siteMailBtn = container.querySelector('#tmSiteMailBtn');
+    if (siteMailBtn) siteMailBtn.onclick = generateSiteNamedAddress;
     const chooseBtn = container.querySelector('#tmChooseBtn');
     if (chooseBtn) chooseBtn.onclick = openCustomModal;
     const domBtn = container.querySelector('#tmDomBtn');
     if (domBtn) domBtn.onclick = openDomainModal;
-    const siteHistBtn = container.querySelector('#tmSiteHistBtn');
-    if (siteHistBtn) siteHistBtn.onclick = openSiteMailHistoryModal;
+    const histBtn = container.querySelector('#tmSiteHistBtn');
+    if (histBtn) histBtn.onclick = openSiteMailHistoryModal;
+    const statsBtn = container.querySelector('#tmStatsBtn');
+    if (statsBtn) statsBtn.onclick = openStatsModal;
+    const rulesBtn = container.querySelector('#tmRulesBtn');
+    if (rulesBtn) rulesBtn.onclick = openRulesModal;
+    const blkBtn = container.querySelector('#tmBlockBtn');
+    if (blkBtn) blkBtn.onclick = openBlocklistModal;
+    const routeBotBtn = container.querySelector('#tmRouteBotBtn');
+    if (routeBotBtn) routeBotBtn.onclick = () => routeAddressToBot(state.activeAddr);
+    const cleanBtn = container.querySelector('#tmCleanBtn');
+    if (cleanBtn) cleanBtn.onclick = openSafeCleanModal;
     const qrBtn = container.querySelector('#tmQrBtn');
     if (qrBtn) qrBtn.onclick = openAddrQrModal;
     const testBtn = container.querySelector('#tmTestOtpBtn');
@@ -1079,17 +1560,11 @@ export function createTempMailController(container) {
 
     container.querySelectorAll('[data-f]').forEach((c) => (c.onclick = () => {
       state.filter = c.dataset.f;
-      mailRenderLimit = MAIL_PAGE_SIZE;
       render();
     }));
 
-    const loadMoreBtn = container.querySelector('#tmLoadMoreBtn');
-    if (loadMoreBtn) loadMoreBtn.onclick = () => { mailRenderLimit += MAIL_PAGE_SIZE; render(); };
-
     const inboxListEl = container.querySelector('.inbox-list');
     if (inboxListEl) inboxListEl.onclick = async (e) => {
-      const card = e.target.closest('.tm-msg-card');
-      if (!card) return;
       const otpBtn = e.target.closest('[data-motp]');
       if (otpBtn) {
         e.stopPropagation();
@@ -1103,78 +1578,32 @@ export function createTempMailController(container) {
         } catch { toast(copied ? `✓ OTP কোড ${code} কপি হয়েছে!` : `OTP ${code} কপি ব্যর্থ হয়েছে — আবার ট্যাপ করুন`); }
         return;
       }
+      const bgvBtn = e.target.closest('[data-bgverify]');
+      if (bgvBtn) {
+        e.stopPropagation();
+        const url = bgvBtn.dataset.bgverify;
+        bgvBtn.textContent = '⏳…';
+        if (chrome.runtime?.sendMessage) {
+          chrome.runtime.sendMessage({ type: 'QUICK_VERIFY_LINK', link: url }, (r) => {
+            bgvBtn.textContent = r?.ok ? '✅ ডান' : '⚡ ভেরিফাই';
+            toast(r?.ok ? '✅ ব্যাকগ্রাউন্ডে ভেরিফাই সম্পন্ন!' : 'ব্যাকগ্রাউন্ড ভেরিফাই ব্যর্থ — মেইল খুলে দেখুন');
+          });
+        } else {
+          openUrl(url);
+        }
+        return;
+      }
       const lnBtn = e.target.closest('[data-mlink]');
       if (lnBtn) {
         e.stopPropagation();
         openUrl(lnBtn.dataset.mlink);
         return;
       }
+      const card = e.target.closest('.tm-msg-card');
+      if (!card) return;
       const msg = state.messages.find((x) => x.id === card.dataset.mid);
       if (msg) openFullReader(msg);
     };
-  }
-
-  async function openSiteMailHistoryModal() {
-    const st = await getExtStorage(['vkSiteMailMap']);
-    let map = { ...(st.vkSiteMailMap || {}) };
-    const m = openModal(`
-      <h3>${ic('globe')} সাইট → Temp Mail হিস্ট্রি</h3>
-      <p class="hint">কোন ওয়েবসাইটে কোন Temp Mail ব্যবহার করেছিলেন — এক ক্লিকে কপি বা ইনবক্সে ফিল্টার করুন।</p>
-      <div class="field"><input id="smhQ" type="search" placeholder="🔍 সাইট বা ইমেইল খুঁজুন…" autocomplete="off"></div>
-      <div id="smhList" style="max-height:280px;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
-    `);
-    const listEl = m.el.querySelector('#smhList');
-    const qEl = m.el.querySelector('#smhQ');
-    const draw = () => {
-      const q = (qEl.value || '').trim().toLowerCase();
-      const rows = Object.entries(map)
-        .filter(([site, v]) => {
-          const addr = typeof v === 'string' ? v : (v?.addr || '');
-          return !q || site.toLowerCase().includes(q) || addr.toLowerCase().includes(q);
-        })
-        .sort((a, b) => Number(b[1]?.updatedAt || 0) - Number(a[1]?.updatedAt || 0));
-      if (!rows.length) {
-        listEl.innerHTML = `<p class="hint" style="text-align:center;padding:18px 0">${q ? 'কোনো মিল পাওয়া যায়নি' : 'এখনো কোনো সাইটে Temp Mail ব্যবহার করা হয়নি'}</p>`;
-        return;
-      }
-      listEl.innerHTML = rows.map(([site, v]) => {
-        const addr = typeof v === 'string' ? v : (v?.addr || '');
-        const when = v?.updatedAt ? new Date(v.updatedAt).toLocaleDateString('bn-BD') : '';
-        return `
-          <div class="af-card" style="padding:9px 10px;display:flex;align-items:center;gap:8px;justify-content:space-between">
-            <div style="min-width:0;flex:1">
-              <div style="font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🌐 ${esc(site)} ${when ? `<span class="mini-muted" style="font-weight:500">· ${esc(when)}</span>` : ''}</div>
-              <div style="font-size:11.5px;font-family:ui-monospace,Menlo,monospace;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(addr)}</div>
-            </div>
-            <div style="display:flex;gap:4px;flex-shrink:0">
-              <button type="button" class="btn sm" data-smh-copy="${esc(addr)}" title="ইমেইল কপি">কপি</button>
-              <button type="button" class="btn sm" data-smh-filter="${esc(addr)}" title="এই মেইলের ইনবক্স দেখুন">ইনবক্স</button>
-              <button type="button" class="btn sm danger" data-smh-del="${esc(site)}" title="মুছুন">✕</button>
-            </div>
-          </div>`;
-      }).join('');
-      listEl.querySelectorAll('[data-smh-copy]').forEach((b) => {
-        b.onclick = async () => { await copyText(b.dataset.smhCopy); toast('ইমেইল কপি হয়েছে ✓'); };
-      });
-      listEl.querySelectorAll('[data-smh-filter]').forEach((b) => {
-        b.onclick = () => {
-          state.searchOpen = true;
-          state.searchQuery = b.dataset.smhFilter;
-          m.close();
-          render();
-          toast('এই মেইলের ইনবক্স ফিল্টার করা হয়েছে 🔍');
-        };
-      });
-      listEl.querySelectorAll('[data-smh-del]').forEach((b) => {
-        b.onclick = async () => {
-          delete map[b.dataset.smhDel];
-          await setExtStorage({ vkSiteMailMap: map });
-          draw();
-        };
-      });
-    };
-    qEl.oninput = draw;
-    draw();
   }
 
   let initInflight = null;
@@ -1268,7 +1697,7 @@ export function createTempMailController(container) {
     state.pollTimer = setInterval(() => {
       if (!active || document.hidden) return;
       const sseOpen = state.evtSource && state.evtSource.readyState === 1;
-      const minGap = sseOpen ? 10000 : 2000;
+      const minGap = sseOpen ? 12000 : 2000;
       if (Date.now() - lastFetchAt >= minGap) fetchMessages(false);
     }, 2000);
     if (!state.visHooked) {
@@ -1306,7 +1735,7 @@ export function createTempMailController(container) {
           state.pollTimer = setInterval(() => {
             if (!active || document.hidden) return;
             const sseOpen = state.evtSource && state.evtSource.readyState === 1;
-            const minGap = sseOpen ? 10000 : 2000;
+            const minGap = sseOpen ? 12000 : 2000;
             if (Date.now() - lastFetchAt >= minGap) fetchMessages(false);
           }, 2000);
         }
@@ -1317,6 +1746,13 @@ export function createTempMailController(container) {
       if (state.evtSource) { try { state.evtSource.close(); } catch {} state.evtSource = null; }
       clearInterval(state.pollTimer);
       state.pollTimer = null;
+    },
+    filterByAddress(addr) {
+      state.searchOpen = true;
+      state.filter = 'all';
+      state.searchQuery = String(addr || '').trim();
+      render();
+      fetchMessages(true);
     },
     openServerConfig: openMailSettingsModal,
   };

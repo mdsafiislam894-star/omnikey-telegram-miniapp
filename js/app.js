@@ -979,3 +979,18 @@ function togglePrivacyShield(forceOn) {
     if (!privacyManualHold) shield.classList.add('hidden');
   });
 })();
+
+window.addEventListener('spectra-add-otpauth', (ev) => {
+  const uri = String(ev?.detail?.uri || '').trim();
+  if (!uri) return;
+  try {
+    const parsed = parseTextAccounts(uri);
+    if (parsed && parsed.length) {
+      openImportPreview(ctx, parsed);
+    } else {
+      toast('বৈধ otpauth:// লিংক পাওয়া যায়নি');
+    }
+  } catch (e) {
+    toast(e?.message || '2FA যোগ করা যায়নি');
+  }
+});

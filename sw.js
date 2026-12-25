@@ -1,6 +1,6 @@
-// Spectra Mini App v12.3.0 — Offline-First Static Cache (Stale-While-Revalidate)
+// Spectra Mini App v12.4.0 — Offline-First Static Cache (Stale-While-Revalidate)
 // Strictly bypasses external APIs, Workers, SSE streams, Google Drive, HIBP & Telegram SDK.
-const CACHE = 'spectra-miniapp-v1230';
+const CACHE = 'spectra-miniapp-v1240';
 const PRECACHE = [
   './',
   './index.html',

@@ -59,9 +59,40 @@ function formatBengaliTime(ts) {
 }
 
 function pickLink(msg) {
-  const l = msg.links?.[0] || msg.linkList?.[0] || msg.firstLink || null;
+  if (msg?.actionLink?.url) return msg.actionLink.url;
+  const l = msg?.links?.[0] || msg?.linkList?.[0] || msg?.firstLink || null;
   if (!l) return '';
   return typeof l === 'string' ? l : l.url || '';
+}
+
+function formatExpiryShort(msg) {
+  const exp = Number(msg?.expiresAt || 0);
+  if (exp > 0) {
+    const left = Math.ceil((exp - Date.now()) / 60000);
+    if (left <= 0) return 'মেয়াদ শেষ';
+    if (left <= 180) return `⏱ ${toBn(left)}m`;
+  }
+  const m = Number(msg?.meta?.expiryMinutes || 0);
+  return m > 0 ? `⏱ ${toBn(m)}m` : '';
+}
+
+function formatMetaSummary(msg) {
+  const meta = msg?.meta;
+  if (!meta || typeof meta !== 'object') return '';
+  const parts = [];
+  if (meta.account) parts.push(`👤 ${meta.account}`);
+  if (meta.location) parts.push(`📍 ${meta.location}`);
+  if (meta.device) parts.push(`📱 ${meta.device}`);
+  if (meta.orderId) parts.push(`#${meta.orderId}`);
+  if (meta.amount) parts.push(meta.amount);
+  return parts.join(' · ');
+}
+
+function authBadgeHtml(status) {
+  if (status === 'verified') return ' <span title="Verified Sender (SPF/DKIM/DMARC)" style="color:var(--ok);font-weight:700">✓</span>';
+  if (status === 'spoof') return ' <span title="Spoof Warning: Auth Failed!" style="color:var(--danger);font-weight:700">🚨</span>';
+  if (status === 'warn') return ' <span title="Sender Auth Warning" style="color:#d97706">⚠️</span>';
+  return '';
 }
 
 function getExtStorage(keys) {
@@ -259,7 +290,7 @@ export function createTempMailController(container) {
       lastSig = sig;
       updateBadge();
       prefetchTop(2);
-      setExtStorage({ inboxCache: incoming.slice(0, 30).map((m) => ({ id: m.id, from: m.from, to: m.to, subject: m.subject, date: m.date, read: m.read, otp: m.otp, service: m.service, links: m.links })) });
+      setExtStorage({ inboxCache: incoming.slice(0, 30).map((m) => ({ id: m.id, from: m.from, to: m.to, subject: m.subject, date: m.date, read: m.read, otp: m.otp, service: m.service, links: m.links, actionLink: m.actionLink, category: m.category, expiresAt: m.expiresAt, authStatus: m.authStatus, meta: m.meta })) });
       if (showFeedback) toast('ইনবক্স আপডেট হয়েছে ✅');
     } catch {
       if (showFeedback) toast('ইনবক্স লোড করা যায়নি');
@@ -473,6 +504,8 @@ export function createTempMailController(container) {
           <div class="menu-item"><span><b>📬 মোট মেসেজ</b></span><span class="badge-count">${toBn(s.totalMessages || 0)}</span></div>
           <div class="menu-item"><span><b>🔑 OTP মেসেজ</b></span><span class="badge-count">${toBn(s.otpMessages || 0)}</span></div>
           <div class="menu-item"><span><b>⭐ পিন করা মেইল</b></span><span class="badge-count">${toBn(s.pinnedMessages || 0)}</span></div>
+          <div class="menu-item"><span><b>🔒 লকড ঠিকানা</b></span><span class="badge-count">${toBn(s.lockedAddresses || 0)}</span></div>
+          <div class="menu-item"><span><b>📭 খালি ঠিকানা</b></span><span class="badge-count">${toBn(s.emptyAddresses || 0)}</span></div>
           <div class="menu-item"><span><b>🚫 ব্লক / মিউট রুল</b></span><span class="badge-count">${toBn(s.blockedRules || 0)}</span></div>
         </div>
         <button class="btn primary block" id="stClose">ঠিক আছে</button>`;
@@ -555,6 +588,7 @@ export function createTempMailController(container) {
               </select>
             </div>
             <button type="button" class="btn primary sm block" id="rlAddBtn" style="margin-top:6px">➕ রুল যোগ করুন</button>
+            <button type="button" class="btn sm block" id="rlMuteRenewBtn" style="margin-top:6px">🔕 Auto-Renewal স্প্যাম মিউট করুন</button>
           </div>
           <div class="check-list" style="max-height:220px;overflow:auto;margin:8px 0">
             ${rules.length ? rules.map((r) => `
@@ -568,6 +602,13 @@ export function createTempMailController(container) {
           </div>
           <button class="btn block" id="rlClose">বন্ধ করুন</button>`;
         m.el.querySelector('#rlClose').onclick = () => m.close();
+        m.el.querySelector('#rlMuteRenewBtn').onclick = async () => {
+          try {
+            await api('/api/rules/preset', { method: 'POST', body: JSON.stringify({ preset: 'mute_renewals', enabled: true }) });
+            toast('🔕 Auto-Renewal অ্যালার্ট মিউট হয়েছে ✓');
+            await loadSmartRules();
+          } catch (e) { toast(e.message || 'মিউট ব্যর্থ'); }
+        };
         m.el.querySelector('#rlAddBtn').onclick = async () => {
           const matchField = m.el.querySelector('#rlField').value;
           const pattern = m.el.querySelector('#rlPat').value.trim().toLowerCase();
@@ -647,6 +688,7 @@ export function createTempMailController(container) {
       <p class="hint">⭐ পিন করা মেইলগুলো কখনো মুছবে না।</p>
       <div class="check-list" style="margin:10px 0">
         <button class="menu-item" id="clRead"><span><b>🧹 শুধু পড়া মেসেজ মুছুন</b><small>অপঠিত ও পিন করা মেইল থাকবে</small></span></button>
+        <button class="menu-item" id="clEmpty"><span><b>📭 খালি ঠিকানা মুছুন</b><small>০ মেসেজযুক্ত পুরোনো ঠিকানা (🔒 লক নিরাপদ)</small></span></button>
         <button class="menu-item" id="clAll"><span><b>🗑️ পিন বাদে সব মেসেজ মুছুন</b><small>শুধু ⭐ পিন করা মেইল নিরাপদ থাকবে</small></span></button>
       </div>
       <button class="btn block" id="clCancel">বাতিল</button>`);
@@ -660,6 +702,13 @@ export function createTempMailController(container) {
       } catch (e) { toast(e.message || 'ক্লিনআপ ব্যর্থ'); }
     };
     m.el.querySelector('#clRead').onclick = () => runClean('read');
+    m.el.querySelector('#clEmpty').onclick = async () => {
+      try {
+        const res = await api('/api/addresses/cleanup-empty', { method: 'POST', body: JSON.stringify({ force: false }) });
+        m.close();
+        toast(`📭 ${toBn(res.deletedAddresses || 0)}টি খালি ঠিকানা মুছে ফেলা হয়েছে`);
+      } catch (e) { toast(e.message || 'ক্লিনআপ ব্যর্থ'); }
+    };
     m.el.querySelector('#clAll').onclick = () => runClean('all');
   }
 
@@ -942,9 +991,10 @@ export function createTempMailController(container) {
         <div class="fr-sender">
           <div class="avatar" style="background:${sevenColor(idx)}">${esc(brand.initial)}</div>
           <div class="info">
-            <div class="issuer">${esc(brand.name)}</div>
+            <div class="issuer">${esc(brand.name)}${authBadgeHtml(summaryMsg.authStatus)}</div>
             <div class="name">${esc(summaryMsg.from || '')}</div>
             <div class="name">প্রতি: ${esc(summaryMsg.to || state.activeAddr)}</div>
+            ${formatMetaSummary(summaryMsg) ? `<div class="name" style="opacity:.85;margin-top:2px">${esc(formatMetaSummary(summaryMsg))}</div>` : ''}
           </div>
         </div>
         <div id="frOtpBox" class="hidden"></div>
@@ -1055,12 +1105,13 @@ export function createTempMailController(container) {
       if (allCodes.length) {
         const primaryCode = allCodes[0];
         const extraCodes = allCodes.slice(1, 6);
+        const expLbl = formatExpiryShort(full);
         const box = reader.querySelector('#frOtpBox');
         box.className = 'fr-otp-card';
         box.innerHTML = `
           <div style="width:100%">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-              <div><small>ভেরিফিকেশন কোড (OTP)</small><strong>${esc(primaryCode)}</strong></div>
+              <div><small>ভেরিফিকেশন কোড (OTP)${expLbl ? ` • ${esc(expLbl)}` : ''}</small><strong>${esc(primaryCode)}</strong></div>
               <div style="display:flex;gap:6px">
                 <button class="btn primary sm" id="frFillOtp">${ic('boltFull','sm')} অটো-ফিল</button>
                 <button class="btn sm" id="frCopyOtp">${ic('copy','sm')} কপি</button>
@@ -1404,8 +1455,8 @@ export function createTempMailController(container) {
                 <div class="avatar" style="background:${sevenColor(idx)}">${esc(brand.initial)}</div>
                 <div class="info">
                   <div class="tm-msg-top">
-                    <span class="issuer">${msg.pinned ? '⭐ ' : ''}${esc(brand.name)}${msg.linkWarning ? ' <span title="সন্দেহজনক লিংক সতর্কতা" style="color:#d97706">⚠️</span>' : ''}</span>
-                    <span class="mini-muted">${esc(formatBengaliTime(msg.date))}</span>
+                    <span class="issuer">${msg.pinned ? '⭐ ' : ''}${esc(brand.name)}${authBadgeHtml(msg.authStatus)}${msg.linkWarning ? ' <span title="সন্দেহজনক লিংক সতর্কতা" style="color:#d97706">⚠️</span>' : ''}</span>
+                    <span class="mini-muted">${formatExpiryShort(msg) ? `${esc(formatExpiryShort(msg))} · ` : ''}${esc(formatBengaliTime(msg.date))}</span>
                   </div>
                   <div class="name">${esc(msg.subject || '(কোনো বিষয় নেই)')}</div>
                   ${msg.to ? `<div class="mini-muted" style="font-size:10.5px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">📩 ${esc(msg.to)}</div>` : ''}

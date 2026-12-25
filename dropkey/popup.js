@@ -377,7 +377,7 @@
       if (document.hidden) return;
       try { if (window.frameElement?.closest('.hidden')) return; } catch {}
       fetchAuthPro2faCodes(true);
-    }, 3000);
+    }, 15000);
     renderVaultTab();
     maybeShowMonthlyHibpNudge();
   }
@@ -1516,11 +1516,16 @@
     $('btn-export-passkeys').addEventListener('click', async () => {
       const pks = vault.passkeys || [];
       if (!pks.length) return showToast('কোনো পাসকি সেভ নেই', true);
-      const pw = await openMaskedPrompt({ title: 'এনক্রিপ্টেড Passkey ব্যাকআপ', sub: 'ব্যাকআপ ফাইল লক করতে পাসওয়ার্ড দিন (কমপক্ষে ৬ অক্ষর):', placeholder: 'ব্যাকআপ পাসওয়ার্ড' });
-      if (!pw || pw.length < 6) return showToast('কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন', true);
-      const encText = await C.exportEncryptedBackup({ logins: [], passkeys: pks, custom: {}, cards: [], identities: [], notes: [] }, pw);
-      downloadFile(`Spectra-Passkeys-Backup-${new Date().toISOString().slice(0, 10)}.json`, encText, 'application/json');
-      showToast(`${pks.length}টি পাসকি এনক্রিপ্টেড ব্যাকআপ ডাউনলোড হয়েছে ✓`);
+      const pw = await openMaskedPrompt({ title: 'এনক্রিপ্টেড Passkey ব্যাকআপ', sub: 'ব্যাকআপ ফাইল লক করতে পাসওয়ার্ড দিন (কমপক্ষে ১০ অক্ষর):', placeholder: 'ব্যাকআপ পাসওয়ার্ড' });
+      if (!pw || pw.length < 10) return showToast('কমপক্ষে ১০ অক্ষরের শক্তিশালী পাসওয়ার্ড দিন', true);
+      try {
+        const encObj = await C.exportEncryptedBackup({ logins: [], passkeys: pks, custom: {}, cards: [], identities: [], notes: [] }, pw);
+        const encText = typeof encObj === 'string' ? encObj : JSON.stringify(encObj, null, 2);
+        downloadFile(`Spectra-Passkeys-Backup-${new Date().toISOString().slice(0, 10)}.json`, encText, 'application/json');
+        showToast(`${pks.length}টি পাসকি এনক্রিপ্টেড ব্যাকআপ ডাউনলোড হয়েছে ✓`);
+      } catch (e) {
+        showToast(e?.message || 'ব্যাকআপ তৈরি ব্যর্থ হয়েছে', true);
+      }
     });
   }
   if ($('btn-clean-orphan-pk')) {
@@ -1876,7 +1881,9 @@
       if (changes[session.storageKey]) {
         try {
           vault = await C.loadVault(session.key, session.storageKey);
-          renderVaultTab(); renderPasskeyTab(); renderHealthTab();
+          if (currentNav === 'vault') renderVaultTab();
+          else if (currentNav === 'passkey') renderPasskeyTab();
+          else if (currentNav === 'health') renderHealthTab();
           try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { vault } })); } catch (_) {}
         } catch (_) {}
       }

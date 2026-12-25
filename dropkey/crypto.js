@@ -776,12 +776,19 @@
       const savedLabel = saved.split('.')[0];
       if (savedLabel.length < 4) continue;
       const savedSkel = homoglyphSkeleton(savedLabel);
+      // Only allow legitimate regional/official ccTLDs for same brand label; flag risky TLDs (.xyz, .top, .click, .vip, etc.)
+      const curTld = base.slice(curLabel.length + 1);
+      const SAFE_REGIONAL_TLDS = /^(?:co\.uk|com\.bd|co\.in|co\.jp|com\.au|co\.nz|co\.za|com\.br|com\.sg|com\.my|com\.ph|com\.pk|com\.tr|de|fr|es|it|nl|be|ch|se|no|dk|fi|pl|ca|us|eu|ie|pt|at|mx|ar|cl|co\.id|co\.th|com\.vn|com\.tw|com\.hk|co\.kr|org|net)$/;
+      if (curLabel === savedLabel && SAFE_REGIONAL_TLDS.test(curTld)) continue;
+      if (curLabel === savedLabel && base !== saved) {
+        return { suspicious: true, reason: `সন্দেহজনক ডোমেইন TLD! এটি "${saved}"-এর নকল হতে পারে`, matchedDomain: saved };
+      }
       // Exact skeleton match (e.g. paypa1.com -> paypal, g00gle.com -> google)
       if (curSkel === savedSkel && base !== saved) {
         return { suspicious: true, reason: `নকল (Lookalike) ডোমেইন! এটি "${saved}"-এর মতো দেখতে`, matchedDomain: saved };
       }
-      // Close edit distance (1 char typo/swap on >= 5-char brand)
-      if (savedLabel.length >= 5 && Math.abs(curLabel.length - savedLabel.length) <= 1) {
+      // Strict 1-char edit distance ONLY when length >= 7 and sharing prefix (avoids stream/steam, apply/apple, stack/slack)
+      if (savedLabel.length >= 7 && Math.abs(curLabel.length - savedLabel.length) <= 1 && curLabel.slice(0, 2) === savedLabel.slice(0, 2)) {
         if (levenshtein(curLabel, savedLabel) === 1 || levenshtein(curSkel, savedSkel) === 1) {
           return { suspicious: true, reason: `ফিশিং সতর্কতা: "${host}" ডোমেইনটি "${saved}"-এর নকল হতে পারে`, matchedDomain: saved };
         }

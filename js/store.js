@@ -144,7 +144,6 @@ export function newAccount(fields) {
     domains: '',
     pinned: false,
     note: '',
-    backupCodes: [],
     order: now,
     createdAt: now,
     updatedAt: now,
@@ -198,8 +197,8 @@ export function isSameAccountIdentity(a, b) {
   let domainOverlap = false;
   for (const d of domsA) if (d && domsB.has(d)) domainOverlap = true;
 
-  if (svcA && svcB && (svcA === svcB || svcA.startsWith(svcB) || svcB.startsWith(svcA))) return true;
-  if (domainOverlap && nameA === nameB) return true;
+  if (svcA && svcB && svcA === svcB && (nameA || domainOverlap)) return true;
+  if (domainOverlap && nameA && nameA === nameB) return true;
   return false;
 }
 
@@ -413,6 +412,7 @@ export function mergeVaults(local, remote) {
   const trashMap = new Map();
   for (const item of [...(remote.trash || []), ...(local.trash || [])]) {
     if (activeIds.has(item.id)) continue;
+    if (deleted[item.id] && deleted[item.id] >= (item.deletedAt || 0)) continue;
     const cur = trashMap.get(item.id);
     if (!cur || (item.deletedAt || 0) > (cur.deletedAt || 0)) trashMap.set(item.id, item);
   }

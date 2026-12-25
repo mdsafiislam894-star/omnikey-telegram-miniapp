@@ -21,7 +21,7 @@ function matchScore(hay, q) {
 export function openPalette(ctx, actions, host = '') {
   const m = openModal(`
     <div class="pal">
-      <div class="pal-input">${ic('scan')}<input id="palQ" placeholder="2FA, Vault লগইন, Passkey, মেইল বা অ্যাকশন খুঁজুন…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+      <div class="pal-input">${ic('scan')}<input id="palQ" placeholder="খুঁজুন (প্রিফিক্স: 2fa: · v: · pk: · m:)…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
       <div class="pal-list" id="palList" role="listbox"></div>
       <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> বাছুন</span><span><kbd>Enter</kbd> কপি / চালান</span><span><kbd>Shift</kbd>+<kbd>Enter</kbd> ফিল / ওপেন</span></div>
     </div>`);
@@ -51,32 +51,40 @@ export function openPalette(ctx, actions, host = '') {
     if (document.contains(input)) refresh();
   })();
 
-  function build(q) {
+  function build(rawQ) {
+    let scope = 'all';
+    let q = String(rawQ || '').trim();
+    const pm = q.match(/^(2fa|v|vault|pk|passkey|m|mail)\s*:\s*(.*)$/i);
+    if (pm) {
+      const p = pm[1].toLowerCase();
+      scope = p === '2fa' ? 'acc' : (p === 'v' || p === 'vault') ? 'login' : (p === 'pk' || p === 'passkey') ? 'passkey' : 'mail';
+      q = pm[2].trim();
+    }
     const out = [];
-    for (const a of ctx.vault.accounts) {
+    if (scope === 'all' || scope === 'acc') for (const a of ctx.vault.accounts) {
       const sc = matchScore(`${a.issuer} ${a.name} ${a.group} ${a.domains || ''}`, q);
       if (!sc) continue;
       const site = siteScore(a, host);
       out.push({ kind: 'acc', a, score: sc + site * 4 + (a.pinned ? 0.5 : 0), site });
     }
-    for (const l of dkLogins) {
+    if (scope === 'all' || scope === 'login') for (const l of dkLogins) {
       const sc = matchScore(`${l.name || ''} ${l.user || ''} ${l.url || ''}`, q);
       if (!sc) continue;
       const siteHit = host && String(l.url || '').toLowerCase().includes(host.replace(/^www\./, '')) ? 1 : 0;
       out.push({ kind: 'login', l, score: (q ? sc + 0.5 : 0.4) + siteHit * 3.5 + (l.favorite ? 0.4 : 0), site: siteHit });
     }
-    for (const pk of dkPasskeys) {
+    if (scope === 'all' || scope === 'passkey') for (const pk of dkPasskeys) {
       const sc = matchScore(`${pk.rpId || ''} ${pk.rpName || ''} ${pk.userName || ''}`, q);
       if (!sc) continue;
       out.push({ kind: 'passkey', pk, score: (q ? sc + 0.3 : 0.3) });
     }
-    for (const msg of mailMsgs) {
-      if (!q && !msg.otp) continue;
+    if (scope === 'all' || scope === 'mail') for (const msg of mailMsgs) {
+      if (!q && scope === 'all' && !msg.otp) continue;
       const sc = matchScore(`${msg.from || ''} ${msg.to || ''} ${msg.subject || ''} ${msg.otp || ''}`, q);
       if (!sc) continue;
       out.push({ kind: 'mail', msg, score: (q ? sc : 0.25) + (msg.otp ? 0.5 : 0) });
     }
-    for (const act of actions) {
+    if (scope === 'all') for (const act of actions) {
       const sc = matchScore(`${act.label} ${act.keys || ''}`, q);
       if (sc) out.push({ kind: 'act', act, score: (q ? sc : 0.2) });
     }

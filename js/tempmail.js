@@ -507,6 +507,7 @@ export function createTempMailController(container) {
           <div class="menu-item"><span><b>🔒 লকড ঠিকানা</b></span><span class="badge-count">${toBn(s.lockedAddresses || 0)}</span></div>
           <div class="menu-item"><span><b>📭 খালি ঠিকানা</b></span><span class="badge-count">${toBn(s.emptyAddresses || 0)}</span></div>
           <div class="menu-item"><span><b>🚫 ব্লক / মিউট রুল</b></span><span class="badge-count">${toBn(s.blockedRules || 0)}</span></div>
+          <div class="menu-item"><span><b>${s.renewalsMuted ? '🔕 Auto-Renewal অ্যালার্ট' : '🔔 Auto-Renewal অ্যালার্ট'}</b></span><span class="badge-count">${s.renewalsMuted ? 'মিউট' : 'চালু'}</span></div>
         </div>
         <button class="btn primary block" id="stClose">ঠিক আছে</button>`;
       m.el.querySelector('#stClose').onclick = () => m.close();
@@ -566,8 +567,9 @@ export function createTempMailController(container) {
     const m = openModal(`<h3>⚙️ স্মার্ট মেইল রুলস</h3><p class="hint">লোড হচ্ছে…</p>`);
     const loadSmartRules = async () => {
       try {
-        const res = await api('/api/rules');
+        const [res, stRes] = await Promise.all([api('/api/rules'), api('/api/stats').catch(() => ({ stats: {} }))]);
         const rules = Array.isArray(res.rules) ? res.rules : [];
+        const renewalsMuted = Boolean(stRes?.stats?.renewalsMuted);
         const actLbl = { pin: '⭐ অটো-পিন', route_ext: '🖥️ শুধু Extension', route_bot: '🤖 শুধু Telegram Bot', mute: '🔕 মিউট' };
         m.el.innerHTML = `
           <h3>⚙️ স্মার্ট মেইল রুলস (${toBn(rules.length)})</h3>
@@ -588,7 +590,7 @@ export function createTempMailController(container) {
               </select>
             </div>
             <button type="button" class="btn primary sm block" id="rlAddBtn" style="margin-top:6px">➕ রুল যোগ করুন</button>
-            <button type="button" class="btn sm block" id="rlMuteRenewBtn" style="margin-top:6px">🔕 Auto-Renewal স্প্যাম মিউট করুন</button>
+            <button type="button" class="btn sm block" id="rlMuteRenewBtn" style="margin-top:6px">${renewalsMuted ? '🔔 Auto-Renewal অ্যালার্ট চালু করুন' : '🔕 Auto-Renewal স্প্যাম মিউট করুন'}</button>
           </div>
           <div class="check-list" style="max-height:220px;overflow:auto;margin:8px 0">
             ${rules.length ? rules.map((r) => `
@@ -604,10 +606,11 @@ export function createTempMailController(container) {
         m.el.querySelector('#rlClose').onclick = () => m.close();
         m.el.querySelector('#rlMuteRenewBtn').onclick = async () => {
           try {
-            await api('/api/rules/preset', { method: 'POST', body: JSON.stringify({ preset: 'mute_renewals', enabled: true }) });
-            toast('🔕 Auto-Renewal অ্যালার্ট মিউট হয়েছে ✓');
+            const enableMute = !renewalsMuted;
+            await api('/api/rules/preset', { method: 'POST', body: JSON.stringify({ preset: 'mute_renewals', enabled: enableMute }) });
+            toast(enableMute ? '🔕 Auto-Renewal অ্যালার্ট মিউট হয়েছে ✓' : '🔔 Auto-Renewal অ্যালার্ট চালু হয়েছে ✓');
             await loadSmartRules();
-          } catch (e) { toast(e.message || 'মিউট ব্যর্থ'); }
+          } catch (e) { toast(e.message || 'মিউট আপডেট ব্যর্থ'); }
         };
         m.el.querySelector('#rlAddBtn').onclick = async () => {
           const matchField = m.el.querySelector('#rlField').value;

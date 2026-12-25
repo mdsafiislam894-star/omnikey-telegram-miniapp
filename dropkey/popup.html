@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spectra Vault</title>
-  <script src="../js/telegram-web-shim.js?v=1201"></script>
-  <script src="theme-boot.js?v=1220"></script>
-  <link rel="stylesheet" href="../css/themes.css?v=1220">
-  <link rel="stylesheet" href="styles.css?v=1204">
+  <script src="../js/telegram-web-shim.js?v=1250"></script>
+  <script src="theme-boot.js?v=1250"></script>
+  <link rel="stylesheet" href="../css/themes.css?v=1250">
+  <link rel="stylesheet" href="styles.css?v=1250">
   <style>
     html, body { width: 100%; height: 100%; overflow: hidden; }
     .app-shell { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; flex-direction: column; }
@@ -190,16 +190,10 @@
     .pw-row .btn-icon { width: 42px; height: 42px; border-radius: 14px; }
     #health-filter-bar, #dup-clean-bar { animation: cardIn 0.3s var(--ease); }
   </style>
-  <link rel="stylesheet" href="theme-map.css?v=1220">
-  <link rel="stylesheet" href="prestige.css?v=1220">
+  <link rel="stylesheet" href="theme-map.css?v=1250">
+  <link rel="stylesheet" href="prestige.css?v=1250">
 </head>
 <body>
-  <div class="liquid-bg">
-    <div class="orb orb-1"></div>
-    <div class="orb orb-2"></div>
-    <div class="orb orb-3"></div>
-  </div>
-
   <div class="app-shell">
     <!-- FIRST-TIME GOOGLE SIGN-IN SCREEN -->
     <div id="login-view" class="login-screen" hidden>
@@ -253,7 +247,7 @@
           <button id="btn-popout" class="btn-icon ghost" title="সম্পূর্ণ ভল্ট খুলুন">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </button>
-          <button id="btn-avatar" class="avatar-btn" title="অ্যাকাউন্ট, ডিফল্ট সেটিংস ও ইমপোর্ট">DK</button>
+          <button id="btn-avatar" class="avatar-btn" title="অ্যাকাউন্ট, ডিফল্ট সেটিংস ও ইমপোর্ট">SP</button>
         </div>
       </header>
 
@@ -430,9 +424,9 @@
       <!-- Profile + Real-Time Sync Card -->
       <div class="drop-card" style="padding:12px;margin-bottom:10px;">
         <div style="display:flex;align-items:center;gap:10px;">
-          <div id="acc-avatar-lg" class="avatar-btn" style="width:42px;height:42px;font-size:15px;flex-shrink:0;">DK</div>
+          <div id="acc-avatar-lg" class="avatar-btn" style="width:42px;height:42px;font-size:15px;flex-shrink:0;">SP</div>
           <div style="min-width:0;flex:1;">
-            <div id="acc-name" style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">DropKey User</div>
+            <div id="acc-name" style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Spectra User</div>
             <div id="acc-email" style="font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">—</div>
           </div>
           <button id="btn-sync-now" class="btn btn-sm btn-aqua" style="padding:6px 11px;">☁️ সিঙ্ক</button>
@@ -481,10 +475,10 @@
         <div class="toggle-row">
           <div>
             <div style="font-weight:700;">🔒 পাসকি PIN লক</div>
-            <div style="font-size:10.5px;color:var(--muted);">ডিফল্ট PIN: 3596</div>
+            <div style="font-size:10.5px;color:var(--muted);">নিরাপত্তার জন্য নতুন PIN সেট করুন</div>
           </div>
           <div style="display:flex;align-items:center;gap:7px;">
-            <input id="set-pk-pin" class="input" type="password" maxlength="8" style="width:60px;padding:4px 6px;text-align:center;font-weight:700;font-size:12px;" value="3596">
+            <input id="set-pk-pin" class="input" type="password" inputmode="numeric" maxlength="12" placeholder="PIN" autocomplete="new-password" style="width:68px;padding:4px 6px;text-align:center;font-weight:700;font-size:12px;">
             <label class="dk-switch"><input type="checkbox" id="set-pk-pin-req" checked><span class="dk-slider"></span></label>
           </div>
         </div>
@@ -589,13 +583,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="psl.js?v=1201"></script>
-  <script src="directories.js?v=1201"></script>
-  <script src="crypto.js?v=1201"></script>
-  <script src="auth.js?v=1201"></script>
-  <script src="health.js?v=1203"></script>
-  <script src="importer.js?v=1201"></script>
-  <script src="popup.js?v=1204"></script>
-  <script src="v10-ui.js?v=1205"></script>
+  <script src="psl.js?v=1250"></script>
+  <script src="directories.js?v=1250"></script>
+  <script src="crypto.js?v=1250"></script>
+  <script src="auth.js?v=1250"></script>
+  <script src="health.js?v=1250"></script>
+  <script src="importer.js?v=1250"></script>
+  <script src="popup.js?v=1250"></script>
+  <script src="v10-ui.js?v=1250"></script>
 </body>
 </html>

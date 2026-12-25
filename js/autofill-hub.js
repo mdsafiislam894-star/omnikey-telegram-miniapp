@@ -453,7 +453,12 @@ export function createAutoFillController(container) {
         download(`safi-applications-${new Date().toISOString().slice(0, 10)}.csv`, csv, 'text/csv;charset=utf-8');
         toast('CSV ডাউনলোড হয়েছে');
       };
-      container.querySelectorAll('[data-jopen]').forEach((b) => (b.onclick = () => chrome.tabs.create({ url: b.dataset.jopen })));
+      container.querySelectorAll('[data-jopen]').forEach((b) => (b.onclick = () => {
+        try {
+          const u = new URL(b.dataset.jopen);
+          if (u.protocol === 'https:' || u.protocol === 'http:') chrome.tabs.create({ url: u.href });
+        } catch { toast('অবৈধ লিংক'); }
+      }));
       container.querySelectorAll('[data-jdel]').forEach((b) => (b.onclick = async () => {
         if (!(await confirmDialog('মুছে ফেলবেন?', 'এই অ্যাপ্লিকেশন রেকর্ডটি মুছে যাবে।', 'মুছুন', true))) return;
         await bgMsg({ type: 'DELETE_JOB_APPLICATION', id: b.dataset.jdel });

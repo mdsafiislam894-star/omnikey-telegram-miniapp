@@ -215,7 +215,7 @@ export function askPassphrase(ctx, mode) {
       if (mode === 'change') {
         const { encryptJson: enc } = await import('./crypto.js');
         await drive.uploadBackup(await enc(ctx.vault, p1));
-        await sync.syncUnifiedNow(ctx, { prevPassphrase: prev, forceUpload: true, skipPull: true }).catch(() => {});
+        await sync.syncUnifiedNow(ctx, { prevPassphrase: prev, forceUpload: true, skipPull: true });
         toast('পাসফ্রেজ বদলেছে ✅');
       } else {
         await ctx.doSync(true);
@@ -254,10 +254,10 @@ async function exportUnifiedFile(ctx) {
     try {
       const { bundle } = await buildUnifiedPayload(ctx);
       const env = await exportUnifiedBundleEnvelope(bundle, p);
-      download(`omnikey-full-${new Date().toISOString().slice(0, 10)}.omnikey`, JSON.stringify(env));
+      download(`spectra-full-${new Date().toISOString().slice(0, 10)}.spectra`, JSON.stringify(env));
       localStorage.setItem('ap.lastExport', String(Date.now()));
       m.close();
-      toast('পূর্ণ .omnikey ব্যাকআপ ডাউনলোড হয়েছে ✅');
+      toast('পূর্ণ .spectra ব্যাকআপ ডাউনলোড হয়েছে ✅');
     } catch (e) { toast(e.message || 'এক্সপোর্ট ব্যর্থ'); }
   };
 }
@@ -277,11 +277,13 @@ function restoreFile(ctx, file) {
         ctx.render();
         m.close();
         toast(`পূর্ণ ব্যাকআপ রিস্টোর সম্পন্ন (+${rep.addedAuthPro} 2FA, +${rep.addedDropKey} ভল্ট) ✅`);
-      } else {
+      } else if (dec && Array.isArray(dec.accounts)) {
         const before = ctx.vault.accounts.length;
         Object.assign(ctx.vault, mergeVaults(ctx.vault, dec));
         ctx.commit(); m.close();
         toast(`রিস্টোর সম্পন্ন (+${Math.max(0, ctx.vault.accounts.length - before)}) ✅`);
+      } else {
+        throw new Error('অবৈধ ব্যাকআপ ফাইল ফরম্যাট');
       }
     } catch (e) { toast(e.message); }
   };
@@ -300,8 +302,10 @@ async function openDuplicateMerger(ctx) {
       const map = new Map();
       const dups = [];
       for (const l of (v.logins || [])) {
-        const h = String(l.url || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
-        const k = `${h}|${String(l.user || '').toLowerCase().trim()}`;
+        const h = String(l.url || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').split('/')[0].trim();
+        const u = String(l.user || '').toLowerCase().trim();
+        if (!h && !u) continue; // never merge completely blank placeholder entries
+        const k = `${h}|${u}`;
         if (map.has(k)) dups.push({ keep: map.get(k), drop: l });
         else map.set(k, l);
       }
@@ -363,6 +367,10 @@ async function openDuplicateMerger(ctx) {
         dkInfo.vault.passkeys = dkInfo.vault.passkeys.filter((p) => !dropPkIds.has(p.id));
       }
       await globalThis.DropKeyCrypto.saveVault(dkInfo.vault, dkInfo.session.key, dkInfo.session.salt, dkInfo.session.storageKey);
+      try {
+        window.postMessage({ type: 'VOLTKEY_DIRTY_SYNC' }, location.origin);
+        document.getElementById('dropkeyFrame')?.contentWindow?.postMessage?.({ type: 'VOLTKEY_REFRESH_VAULT' }, location.origin);
+      } catch {}
     }
     m.close();
     toast(`✅ ${total}টি ডুপ্লিকেট সফলভাবে মার্জ হয়েছে!`);
@@ -469,9 +477,14 @@ export async function openTelegramSyncModal(ctx) {
         <div class="field"><input id="tgBpPass" type="password" placeholder="শক্তিশালী পাসফ্রেজ (৮+ অক্ষর)"></div>
         <div class="row"><button class="btn" id="tgBpNo">বাতিল</button><button class="btn primary" id="tgBpOk">পাঠান</button></div>`);
       pm.el.querySelector('#tgBpNo').onclick = () => { pm.close(); resolve(''); };
-      pm.el.querySelector('#tgBpOk').onclick = () => { const v = pm.el.querySelector('#tgBpPass').value; pm.close(); resolve(v); };
+      pm.el.querySelector('#tgBpOk').onclick = () => {
+        const v = pm.el.querySelector('#tgBpPass').value;
+        if (!v || v.length < 8) return toast('কমপক্ষে ৮ অক্ষরের পাসফ্রেজ দিন');
+        pm.close();
+        resolve(v);
+      };
     });
-    if (!pass || pass.length < 8) return toast('কমপক্ষে ৮ অক্ষরের পাসফ্রেজ দিন');
+    if (!pass) return;
     try {
       const { bundle } = await buildUnifiedPayload(ctx);
       const env = await exportUnifiedBundleEnvelope(bundle, pass);
@@ -479,7 +492,7 @@ export async function openTelegramSyncModal(ctx) {
       const fd = new FormData();
       fd.append('chat_id', next.chatId);
       fd.append('caption', `🐸 Spectra Encrypted Backup (${new Date().toISOString().slice(0, 10)})`);
-      fd.append('document', blob, `spectra-backup-${new Date().toISOString().slice(0, 10)}.omnikey`);
+      fd.append('document', blob, `spectra-backup-${new Date().toISOString().slice(0, 10)}.spectra`);
       const r = await fetch(`https://api.telegram.org/bot${encodeURIComponent(next.botToken)}/sendDocument`, { method: 'POST', body: fd });
       toast(r.ok ? '✅ এনক্রিপ্টেড ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে!' : '⚠️ টেলিগ্রামে পাঠানো ব্যর্থ হয়েছে');
     } catch (e) { toast('ব্যাকআপ ব্যর্থ: ' + (e.message || e)); }
@@ -511,6 +524,8 @@ export async function openDiagnosticsModal(ctx) {
       <span class="badge-count" style="background:${ok ? 'rgba(16,185,129,.16)' : 'rgba(239,68,68,.16)'};color:${ok ? '#10b981' : '#ef4444'}">${ok ? 'OK' : 'ISSUE'}</span>
     </div>`;
 
+    const bytesInUse = await (globalThis.chrome?.storage?.local?.getBytesInUse?.(null)?.catch?.(() => -1) ?? Promise.resolve(-1));
+    const quotaLine = bytesInUse >= 0 ? `${(bytesInUse / 1024).toFixed(1)} KB` : 'Browser/WebView';
     const hasExtBg = !bgRes?.webview;
     m.el.innerHTML = `
       <h3>🩺 সিস্টেম ডায়াগনস্টিক ও অটো-রিপেয়ার</h3>
@@ -519,6 +534,7 @@ export async function openDiagnosticsModal(ctx) {
         ${row(Boolean(botRes?.ok), 'Telegram Bot Worker', botRes?.ok ? `কমান্ড: ${botRes.menuButton?.commandsCount ?? botRes.commandsCount ?? '?'}টি • অনলাইন` : (botRes?.error || 'কানেক্ট হয়নি'))}
         ${hasExtBg ? row(Boolean(bgRes?.ok), 'Extension Service Worker', bgRes?.ok ? `অ্যালার্ম: ${bgRes.alarmsCount ?? 0} • Offscreen: ${bgRes.offscreenReady ? 'চালু' : 'বন্ধ'} • ম্যাপড সাইট: ${bgRes.mappedHosts ?? 0}` : (bgRes?.error || 'রেসপন্স নেই')) : ''}
         ${row(Boolean(tokRes?.hasValidToken || tokRes?.hasRefreshToken), 'Google Drive সিঙ্ক টোকেন', tokRes?.hasRefreshToken ? `Refresh সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : (tokRes?.hasValidToken ? `সেশন সক্রিয় · ~${tokRes.remainingMin || 0} মি.` : 'সাইন-ইন করা নেই'))}
+        ${row(true, 'লোকাল স্টোরেজ ব্যবহার', quotaLine)}
       </div>
       <div class="row" style="margin-top:8px">
         <button type="button" class="btn primary" id="dgRepair">🔧 ১-ক্লিক অটো-রিপেয়ার</button>
@@ -577,9 +593,30 @@ export function openSecurity(ctx) {
   q('#autoSub2fa').onchange = (e) => { s.autoSubmit2fa = e.target.checked; ctx.saveSettings(); };
   q('#privNow').onclick = () => { m.close(); ctx.togglePrivacyShield?.(true); };
   q('#audit').onclick = () => { m.close(); ctx.openAudit(); };
-  q('#pin').onclick = () => {
+  q('#pin').onclick = async () => {
     m.close();
-    if (s.pinHash) { s.pinHash = ''; ctx.saveSettings(); return toast('PIN লক বন্ধ হয়েছে'); }
+    if (s.pinHash) {
+      const ok = await new Promise((resolve) => {
+        const pm = openModal(`
+          <h3>🔒 PIN যাচাই করুন</h3>
+          <p class="hint">PIN লক বন্ধ করতে বর্তমান PIN দিন।</p>
+          <div class="field"><input id="chkCurPin" type="password" inputmode="numeric" maxlength="12" placeholder="বর্তমান PIN"></div>
+          <div class="row"><button class="btn" id="cpNo">বাতিল</button><button class="btn danger" id="cpOk">বন্ধ করুন</button></div>`);
+        pm.el.querySelector('#cpNo').onclick = () => { pm.close(); resolve(false); };
+        pm.el.querySelector('#cpOk').onclick = async () => {
+          const v = pm.el.querySelector('#chkCurPin').value;
+          const valid = await ctx.verifyPin?.(v);
+          if (!valid) return toast('PIN সঠিক নয়');
+          pm.close();
+          resolve(true);
+        };
+      });
+      if (!ok) return;
+      s.pinHash = '';
+      s.lockOnBlur = false;
+      ctx.saveSettings();
+      return toast('PIN লক বন্ধ হয়েছে');
+    }
     openPinSetup(ctx);
   };
 }

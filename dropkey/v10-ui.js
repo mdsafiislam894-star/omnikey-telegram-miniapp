@@ -320,7 +320,7 @@
     const { sess, vault } = data;
     const isGoogle = Boolean(sess && sess.account && sess.account.provider === 'google');
 
-    openV10Modal('DropKey Wallet & ওয়েব সিক্রেট', `
+    openV10Modal('Spectra Wallet & ওয়েব সিক্রেট', `
       <div id="dk-mi-main" style="display:flex;flex-direction:column;gap:8px;"></div>
     `, (body, close) => {
       let activeTab = initialTab;
@@ -343,8 +343,12 @@
       window.addEventListener('dk-vault-changed', onLiveVaultSync);
       const origOv = document.getElementById('dk-v10-modal-ov');
       if (origOv) {
+        const cleanup = () => window.removeEventListener('dk-vault-changed', onLiveVaultSync);
         const oldClose = origOv.querySelector('#dk-v10-mclose').onclick;
-        origOv.querySelector('#dk-v10-mclose').onclick = () => { window.removeEventListener('dk-vault-changed', onLiveVaultSync); oldClose?.(); };
+        origOv.querySelector('#dk-v10-mclose').onclick = () => { cleanup(); oldClose?.(); };
+        origOv.addEventListener('click', (e) => { if (e.target === origOv) cleanup(); });
+        const escClean = (e) => { if (e.key === 'Escape') { cleanup(); document.removeEventListener('keydown', escClean); } };
+        document.addEventListener('keydown', escClean);
       }
 
       if (!isGoogle) setModalSyncBadge('', '💾 লোকাল ভল্ট');
@@ -442,7 +446,7 @@
             </div>
             <div class="dk-form-grid3">
               <input id="fc-mm" class="dk-inp" inputmode="numeric" maxlength="2" value="${esc(draft.expMonth)}" placeholder="MM">
-              <input id="fc-yy" class="dk-inp" inputmode="numeric" maxlength="4" value="${esc(draft.expYear)}" placeholder="YY">
+              <input id="fc-yy" class="dk-inp" inputmode="numeric" maxlength="2" value="${esc(String(draft.expYear || '').replace(/\D/g, '').slice(-2))}" placeholder="YY">
               <input id="fc-cvv" class="dk-inp" type="password" inputmode="numeric" maxlength="4" value="${esc(draft.cvv)}" placeholder="CVV">
             </div>
             <div class="dk-form-grid">
@@ -482,6 +486,14 @@
             updatePreview();
           });
           ['#fc-name', '#fc-holder', '#fc-mm', '#fc-yy'].forEach(sel => mainEl.querySelector(sel).addEventListener('input', updatePreview));
+          mainEl.querySelector('#fc-yy').addEventListener('paste', (e) => {
+            const raw = (e.clipboardData?.getData('text') || '').replace(/\D/g, '');
+            if (raw.length >= 2) {
+              e.preventDefault();
+              mainEl.querySelector('#fc-yy').value = raw.slice(-2);
+              updatePreview();
+            }
+          });
           mainEl.querySelector('#fc-mm').addEventListener('paste', (e) => {
             const raw = (e.clipboardData?.getData('text') || '').trim();
             const m = raw.match(/^(\d{1,2})\s*[\/\-]\s*(\d{2,4})(?:\s*[\/\-]\s*(\d{3,4}))?$/);
@@ -1068,10 +1080,10 @@
       { label: '⚡ র‍্যান্ডম শক্তিশালী পাসওয়ার্ড জেনারেট ও কপি', run: () => copySecret(C.generatePassword({ length: 20 }), 'পাসওয়ার্ড কপি হয়েছে') },
       { label: '🔄 AuthPro 2FA থেকে Vault-এ TOTP অটো-সিঙ্ক', run: () => syncAuthProTotpToVault() },
       { label: '💳 কার্ড / ঠিকানা / BD ডকুমেন্ট / Dev সিক্রেট খুলুন', run: () => openMultiItemHub('cards') },
-      { label: '⚡ DropKey v10 টুলস, Watchtower ও সাইট নিয়ম', run: () => openToolsAndRulesModal() },
+      { label: '⚡ Spectra টুলস, Watchtower ও সাইট নিয়ম', run: () => openToolsAndRulesModal() },
       { label: '🗑️ Trash / রিসাইকেল বিন (৩০ দিন)', run: () => openTrashModal() },
       { label: '📜 অ্যাক্সেস ও অডিট লগ দেখুন', run: () => openAccessLogModal() },
-      { label: '☁️ Google Drive ভার্সনড ব্যাকআপ সিঙ্ক', run: () => chrome.runtime.sendMessage({ t: 'trigger_cloud_sync', interactive: true, createBackupSnapshot: true }).then(() => toast('সিঙ্ক ও ভার্সনড ব্যাকআপ সম্পন্ন!')) },
+      { label: '☁️ Google Drive ভার্সনড ব্যাকআপ সিঙ্ক', run: () => chrome.runtime.sendMessage({ t: 'trigger_cloud_sync', interactive: true, createBackupSnapshot: true }).then((r) => toast(r?.ok ? 'সিঙ্ক ও ভার্সনড ব্যাকআপ সম্পন্ন!' : (r?.error || 'সিঙ্ক ব্যর্থ হয়েছে'))) },
       { label: '🔒 ভল্ট লক করুন', run: () => C.lockVaultNow().then(() => location.reload()) }
     ];
 
@@ -1130,7 +1142,9 @@
       btn.textContent = n > 0 ? `💳 কার্ড (${n}) • ওয়ালেট` : '💳 কার্ড / ওয়ালেট';
     };
     C.loadVault(sess.key, sess.storageKey).then(refreshBarBadge).catch(() => {});
-    window.addEventListener('dk-vault-changed', (ev) => refreshBarBadge(ev?.detail?.vault));
+    if (window.__dkV10BadgeHandler) window.removeEventListener('dk-vault-changed', window.__dkV10BadgeHandler);
+    window.__dkV10BadgeHandler = (ev) => refreshBarBadge(ev?.detail?.vault);
+    window.addEventListener('dk-vault-changed', window.__dkV10BadgeHandler);
 
     bar.querySelector('#dk-btn-multi').onclick = () => openMultiItemHub('cards');
     bar.querySelector('#dk-btn-tools').onclick = () => openToolsAndRulesModal();
@@ -1144,6 +1158,7 @@
       const lockMin = pid === 'work' ? 5 : 15;
       await C.saveSettings({ activeProfileId: pid, autoLockMinutes: lockMin });
       chrome.runtime.sendMessage({ t: 'refresh_badge' }).catch(() => {});
+      try { window.dispatchEvent(new CustomEvent('dk-vault-changed', { detail: { profileId: pid } })); } catch {}
       toast(pid === 'work' ? '💼 অফিস প্রোফাইল সক্রিয় (অটো-লক ৫ মিনিট)' : pid === 'personal' ? '🏠 ব্যক্তিগত প্রোফাইল সক্রিয় (অটো-লক ১৫ মিনিট)' : 'সব প্রোফাইল দেখানো হচ্ছে');
     };
   }

@@ -6,7 +6,7 @@ import { openModal, esc, toast, formatCode, copyText } from './ui.js';
 import { parseOtpauth, isValidSecret, generateCode, secondsLeft, isHexSecret, cleanBase32 } from './otp.js';
 import { decodeMigration, isMigrationUri } from './migration.js';
 import { addAccounts, sameSecret, parseBackupCodesText, findExistingAccountMatch, replaceAccountSecretInPlace } from './store.js';
-import { captureTabQr, startCamera, scanImageFile } from './scanner-ext.js';
+import { captureTabQr, startCamera, scanImageFile, launchScreenQrSnipper } from './scanner-ext.js';
 import { ic } from './icons.js';
 
 const BRAND_PRESETS = [
@@ -223,10 +223,12 @@ export function openScan(ctx) {
     <p class="hint" id="st">QR কোডটা ক্যামেরার সামনে ধরুন।</p>
     <div class="row"><button class="btn primary" id="done">শেষ</button></div>`, { onClose: () => cam?.stop() });
   let total = 0;
-  startCamera(m.el.querySelector('video'), (text) => {
+  startCamera(m.el.querySelector('video'), async (text) => {
     try {
-      total += handleText(ctx, text);
-      m.el.querySelector('#st').textContent = `এখন পর্যন্ত ${total}টি যোগ হয়েছে।`;
+      const added = Number(await handleText(ctx, text)) || 0;
+      total += added;
+      const stEl = m.el.querySelector('#st');
+      if (stEl) stEl.textContent = `এখন পর্যন্ত ${total}টি যোগ হয়েছে।`;
     } catch {}
   }).then((c) => (cam = c)).catch((e) => {
     m.el.querySelector('#st').textContent = 'ক্যামেরা চালু হয়নি: ' + e.message;
@@ -312,13 +314,18 @@ export function openManual(ctx, prefill = {}) {
     q('pinWrap').classList.toggle('hidden', t !== 'motp');
     q('cntWrap').classList.toggle('hidden', t !== 'hotp');
     q('extraRow').classList.toggle('hidden', t !== 'motp' && t !== 'hotp');
-    if (t === 'steam') q('digits').value = '5';
+    if (t === 'steam') { q('digits').value = '5'; q('period').value = '30'; q('algorithm').value = 'SHA1'; }
     else if (t === 'blizzard' || t === 'yandex') {
       q('digits').value = '8';
+      q('period').value = '30';
       if (t === 'yandex') q('algorithm').value = 'SHA256';
     } else if (t === 'motp') {
       q('digits').value = '6';
       q('period').value = '10';
+    } else {
+      q('digits').value = '6';
+      q('period').value = '30';
+      q('algorithm').value = 'SHA1';
     }
   };
 

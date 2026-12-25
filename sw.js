@@ -1,16 +1,14 @@
-// Spectra Mini App v12.4.0 — Offline-First Static Cache (Stale-While-Revalidate)
+// Spectra Mini App v12.5.0 — Offline-First Static Cache (Stale-While-Revalidate)
 // Strictly bypasses external APIs, Workers, SSE streams, Google Drive, HIBP & Telegram SDK.
-const CACHE = 'spectra-miniapp-v1240';
+const CACHE = 'spectra-miniapp-v1250';
 const PRECACHE = [
   './',
   './index.html',
-  './css/style.css?v=1230',
-  './css/premium.css?v=1230',
-  './css/themes.css?v=1230',
-  './css/luxe.css?v=1230',
-  './css/prestige.css?v=1230',
-  './css/telegram-mobile.css?v=1230',
-  './js/boot.js?v=1230',
+  './css/style.css?v=1250',
+  './css/themes.css?v=1250',
+  './css/minimal.css?v=1250',
+  './css/telegram-mobile.css?v=1250',
+  './js/boot.js?v=1250',
 ];
 
 self.addEventListener('install', (event) => {
@@ -39,7 +37,6 @@ self.addEventListener('fetch', (event) => {
   let url;
   try { url = new URL(req.url); } catch { return; }
 
-  // Same-origin static assets only; never intercept Workers, APIs, Drive, HIBP or Telegram SDK
   if (url.origin !== self.location.origin) return;
   if (
     url.href.includes('workers.dev') ||

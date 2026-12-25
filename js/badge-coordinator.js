@@ -87,8 +87,8 @@ export async function applyTabBadge(tabId, { phishing = false, matchCount = 0 } 
       }
       return;
     }
-    // Pass null text for tabId so Chrome reverts this tab to the global Temp Mail / Safi badge
-    await chrome.action.setBadgeText({ tabId, text: null }).catch(() => chrome.action.setBadgeText({ tabId, text: '' }));
+    // Revert tab badge to empty string cleanly in MV3
+    await chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
     if (chrome.action.setTitle) {
       const globalBadge = computeGlobalBadge(await readBadgeState());
       await chrome.action.setTitle({ tabId, title: globalBadge.title });

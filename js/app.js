@@ -99,8 +99,38 @@ function applyTheme() {
 }
 
 async function hashPin(pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin || '')), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 120000, hash: 'SHA-256' }, key, 256);
+  const b64 = (arr) => btoa(String.fromCharCode(...arr));
+  return `pbkdf2$120000$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+
+async function verifyPin(pin) {
+  const stored = String(settings.pinHash || '');
+  if (!stored) return true;
+  if (stored.startsWith('pbkdf2$')) {
+    const [, iterStr, saltB64, hashB64] = stored.split('$');
+    const iter = Number(iterStr) || 120000;
+    const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+    const expected = Uint8Array.from(atob(hashB64), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin || '')), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256' }, key, 256));
+    if (bits.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < bits.length; i++) diff |= bits[i] ^ expected[i];
+    return diff === 0;
+  }
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('authpro:' + pin));
-  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+  const hex = Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex.length !== stored.length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ stored.charCodeAt(i);
+  if (diff === 0) {
+    try { settings.pinHash = await hashPin(pin); saveSettings(); } catch {}
+    return true;
+  }
+  return false;
 }
 
 // ---------- sync ----------
@@ -339,6 +369,7 @@ const ctx = {
   saveSettings,
   doSync,
   hashPin,
+  verifyPin,
   refreshSyncDot,
   startReorder,
   openSidePanel,
@@ -751,8 +782,8 @@ function showLock(resetSession = false) {
   }
 }
 async function tryUnlock() {
-  const h = await hashPin($('#lockPin').value);
-  if (h === settings.pinHash) {
+  const ok = await verifyPin($('#lockPin').value);
+  if (ok) {
     $('#lock').classList.add('hidden');
     syncAuthLockStorage({ unlocked: true });
   } else {
@@ -912,7 +943,7 @@ let dirtyUnifiedTimer = null;
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin) return;
   const frameWin = $('#dropkeyFrame')?.contentWindow;
-  if (frameWin && e.source !== frameWin) return;
+  if (!frameWin || e.source !== frameWin) return;
   if (e.data?.type === 'VOLTKEY_CLOSE_POPUP') window.close();
   else if (e.data?.type === 'VOLTKEY_SWITCH_TAB' && e.data?.tab) switchTab(e.data.tab);
   else if (e.data?.type === 'VOLTKEY_DIRTY_SYNC') {

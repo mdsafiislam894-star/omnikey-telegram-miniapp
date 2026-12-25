@@ -548,7 +548,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             id: it.id, name: it.name, user: it.user, hasTotp: Boolean(it.totp), favorite: Boolean(it.favorite),
             hasPasskey: passkeys.some(p => String(p.userName || '').toLowerCase() === String(it.user || '').toLowerCase())
           })),
-          cards: (vault.cards || []).map(c => ({ id: c.id, name: c.name || c.holderName || 'Card', brand: c.brand || 'Card', last4: String(c.number || '').replace(/\D/g, '').slice(-4), expMonth: c.expMonth, expYear: c.expYear })),
+          cards: (vault.cards || []).map(c => ({ id: c.id, name: c.name || c.holderName || 'Card', brand: c.brand || 'Card', last4: String(c.number || '').replace(/\D/g, '').slice(-4), expMonth: c.expMonth, expYear: String(c.expYear || '').replace(/\D/g, '').slice(-2) })),
           identities: (vault.identities || []).map(idn => ({ id: idn.id, name: idn.fullName || idn.name || 'Identity', email: idn.email || '', phone: idn.phone || '', city: idn.city || '' }))
         });
       }
@@ -623,7 +623,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           ok: true,
           card: {
             holderName: card.holderName || '', number: card.number || '',
-            expMonth: card.expMonth || '', expYear: card.expYear || '',
+            expMonth: card.expMonth || '', expYear: String(card.expYear || '').replace(/\D/g, '').slice(-2),
             cvv: msg.includeCvv ? (card.cvv || '') : '',
             billingZip: card.billingZip || ''
           }

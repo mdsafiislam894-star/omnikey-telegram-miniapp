@@ -1,11 +1,11 @@
-const LABELS={fullName:'Applicant name',dateOfBirth:'Date of birth (DD/MM/YYYY)',sex:'Gender',religion:'Religion',maritalStatus:'Marital status',bloodGroup:'Blood group',quota:'Quota (select only if applicable)',height:'Height',weight:'Weight (kg)',chest:'Chest measurement',nationality:'Nationality',nid:'National ID',birthRegistration:'Birth registration number',mobile:'Applicant mobile',email:'Email',holding:'Holding / house no.',village:'Village / road',post:'Post office',postalCode:'Post code',district:'District',upazila:'Thana / Upazila',union:'Union',ward:'Ward',presentAddress:'Present address',permanentAddress:'Permanent address',fatherName:"Father's name",fatherMobile:"Father's mobile",fatherOccupation:"Father's occupation",fatherNid:"Father's NID",fatherDob:"Father's date of birth",motherName:"Mother's name",motherMobile:"Mother's mobile",motherOccupation:"Mother's occupation",motherNid:"Mother's NID",motherDob:"Mother's date of birth",jscGpa:'JSC GPA',jscYear:'JSC year',jscRoll:'JSC roll',jscRegistration:'JSC registration',jscInstitution:'JSC institution',jscBoard:'JSC board',sscGpa:'SSC GPA',sscYear:'SSC year',sscRoll:'SSC roll',sscRegistration:'SSC registration',sscInstitution:'SSC institution',sscBoard:'SSC board',sscGroup:'SSC group',hscGpa:'HSC GPA',hscYear:'HSC year',hscRoll:'HSC roll',hscRegistration:'HSC registration',hscInstitution:'HSC institution',hscBoard:'HSC board',hscGroup:'HSC group',college:'College',honoursSubject:'Honours subject',honoursSession:'Honours session',honoursRoll:'Honours roll',honoursRegistration:'Honours registration',honoursStatus:'Honours status',birthRegDate:'Birth registration date',birthIssuanceDate:'Birth certificate issuance date',birthInWords:'Date of birth in words',birthIssuingOffice:'Birth issuing office',passportStatus:'Passport status (Yes/No)',passportNumber:'Passport number',departmentalStatus:'Departmental status'};
+const LABELS={fullName:'Applicant name',dateOfBirth:'Date of birth (DD/MM/YYYY)',sex:'Gender',religion:'Religion',maritalStatus:'Marital status',bloodGroup:'Blood group',quota:'Quota (select only if applicable)',height:'Height',weight:'Weight (kg)',chest:'Chest measurement',nationality:'Nationality',nid:'National ID',birthRegistration:'Birth registration number',mobile:'Applicant mobile',email:'Email',holding:'Holding / house no.',village:'Village / road',post:'Post office',postalCode:'Post code',district:'District',upazila:'Thana / Upazila',union:'Union',ward:'Ward',presentAddress:'Present address',permanentAddress:'Permanent address',fatherName:"Father's name",fatherMobile:"Father's mobile",fatherOccupation:"Father's occupation",fatherNid:"Father's NID",fatherDob:"Father's date of birth",motherName:"Mother's name",motherMobile:"Mother's mobile",motherOccupation:"Mother's occupation",motherNid:"Mother's NID",motherDob:"Mother's date of birth",jscGpa:'JSC GPA',jscYear:'JSC year',jscRoll:'JSC roll',jscRegistration:'JSC registration',jscInstitution:'JSC institution',jscBoard:'JSC board',sscGpa:'SSC GPA',sscYear:'SSC year',sscRoll:'SSC roll',sscRegistration:'SSC registration',sscInstitution:'SSC institution',sscBoard:'SSC board',sscGroup:'SSC group',hscGpa:'HSC GPA',hscYear:'HSC year',hscRoll:'HSC roll',hscRegistration:'HSC registration',hscInstitution:'HSC institution',hscBoard:'HSC board',hscGroup:'HSC group',college:'College',honoursSubject:'Honours subject',honoursSession:'Honours session',honoursRoll:'Honours roll',honoursRegistration:'Honours registration',honoursStatus:'Honours status',birthRegDate:'Birth registration date',birthIssuanceDate:'Birth certificate issuance date',birthInWords:'Date of birth in words',birthIssuingOffice:'Birth issuing office',passportStatus:'Passport status (Yes/No)',passportNumber:'Passport number',departmentalStatus:'Departmental status',computerSkills:'Computer / Office skills',typingSpeed20BothLanguages:'Typing speed (20 WPM EN/BN)'};
 const S = globalThis.SafiShared;
 const GROUPS = [
   ['personal', 'Personal', ['fullName', 'dateOfBirth', 'sex', 'religion', 'maritalStatus', 'bloodGroup', 'nationality', 'quota', 'height', 'weight', 'chest']],
   ['identity', 'Identity and contact', ['nid', 'birthRegistration', 'birthRegDate', 'birthIssuanceDate', 'birthInWords', 'birthIssuingOffice', 'mobile', 'email', 'passportStatus', 'passportNumber', 'departmentalStatus']],
   ['address', 'Address', ['holding', 'village', 'post', 'postalCode', 'district', 'upazila', 'union', 'ward', 'presentAddress', 'permanentAddress']],
   ['parents', 'Parents', ['fatherName', 'fatherMobile', 'fatherOccupation', 'fatherNid', 'fatherDob', 'motherName', 'motherMobile', 'motherOccupation', 'motherNid', 'motherDob']],
-  ['education', 'Education', ['jscGpa', 'jscYear', 'jscRoll', 'jscRegistration', 'jscInstitution', 'jscBoard', 'sscGpa', 'sscYear', 'sscRoll', 'sscRegistration', 'sscInstitution', 'sscBoard', 'sscGroup', 'hscGpa', 'hscYear', 'hscRoll', 'hscRegistration', 'hscInstitution', 'hscBoard', 'hscGroup', 'college', 'honoursSubject', 'honoursSession', 'honoursRoll', 'honoursRegistration', 'honoursStatus']]
+  ['education', 'Education', ['jscGpa', 'jscYear', 'jscRoll', 'jscRegistration', 'jscInstitution', 'jscBoard', 'sscGpa', 'sscYear', 'sscRoll', 'sscRegistration', 'sscInstitution', 'sscBoard', 'sscGroup', 'hscGpa', 'hscYear', 'hscRoll', 'hscRegistration', 'hscInstitution', 'hscBoard', 'hscGroup', 'college', 'honoursSubject', 'honoursSession', 'honoursRoll', 'honoursRegistration', 'honoursStatus', 'computerSkills', 'typingSpeed20BothLanguages']]
 ];
 const send = message => new Promise(resolve => chrome.runtime.sendMessage(message, response => resolve(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : response || { ok: false, error: 'No response from extension.' })));
 const $ = id => document.getElementById(id);
@@ -64,25 +64,35 @@ function render() {
   $('fields').innerHTML = html || '<p class="hint">No fields match this search or view.</p>';
   updateAll(false);
 }
-// Cheap refresh used while typing: keeps focus because the inputs are not re-created.
-function updateAll(refreshCards = true) {
-  computeIssues(); updateStats(); renderNav(); renderIssues();
-  if (!refreshCards) return;
-  for (const card of document.querySelectorAll('[data-card]')) {
-    const key = card.dataset.card, pair = profile[key] || {};
-    card.querySelector('[data-flags]').innerHTML = flagHtml(key);
-    card.className = 'field ' + (issuesFor(key).some(i => i.level === 'error') ? 'flag-error' : issuesFor(key).length ? 'flag-warn' : '');
-    card.querySelector('[data-state]').textContent = pair.en && pair.bn ? 'Both languages saved' : pair.en ? 'English only' : pair.bn ? 'বাংলা only' : 'Empty';
-    const age = card.querySelector('[data-age]'); if (age) age.textContent = S.ageFromDob(pair.en) ? `Age today: ${S.ageFromDob(pair.en)} (calculated, filled into Age fields)` : '';
+function refreshCard(key) {
+  const card = document.querySelector(`[data-card="${CSS.escape(key)}"]`);
+  if (!card) return;
+  const pair = profile[key] || {};
+  const iss = issuesFor(key);
+  card.querySelector('[data-flags]').innerHTML = flagHtml(key);
+  card.className = 'field ' + (iss.some(i => i.level === 'error') ? 'flag-error' : iss.length ? 'flag-warn' : '');
+  card.querySelector('[data-state]').textContent = pair.en && pair.bn ? 'Both languages saved' : pair.en ? 'English only' : pair.bn ? 'বাংলা only' : 'Empty';
+  const age = card.querySelector('[data-age]'); if (age) age.textContent = S.ageFromDob(pair.en) ? `Age today: ${S.ageFromDob(pair.en)} (calculated, filled into Age fields)` : '';
+}
+// Cheap refresh used while typing: updates only the edited card + throttled sidebar/issues
+let navIssueTimer = null;
+function updateAll(refreshCards = true, onlyKey = '') {
+  if (refreshCards) {
+    if (onlyKey) refreshCard(onlyKey);
+    else for (const card of document.querySelectorAll('[data-card]')) refreshCard(card.dataset.card);
   }
+  if (!onlyKey) { computeIssues(); updateStats(); renderNav(); renderIssues(); return; }
+  clearTimeout(navIssueTimer);
+  navIssueTimer = setTimeout(() => { computeIssues(); updateStats(); renderNav(); renderIssues(); }, 180);
 }
 function markDirty() { dirty = true; $('status').textContent = 'Unsaved changes. Select Save changes (Ctrl+S) to keep them.'; }
 
 $('fields').addEventListener('input', event => {
   const input = event.target; if (!input.dataset.key) return;
-  profile[input.dataset.key] ??= { en: '', bn: '' };
-  profile[input.dataset.key][input.dataset.lang] = input.value;
-  markDirty(); updateAll();
+  const key = input.dataset.key;
+  profile[key] ??= { en: '', bn: '' };
+  profile[key][input.dataset.lang] = input.value;
+  markDirty(); updateAll(true, key);
 });
 $('fields').addEventListener('click', async event => {
   const copy = event.target.closest('[data-copy]'), digits = event.target.closest('[data-digits]');
@@ -94,7 +104,10 @@ $('fields').addEventListener('click', async event => {
   if (digits) {
     const key = digits.dataset.digits, en = String(profile[key]?.en || '');
     if (!en) { $('status').textContent = 'Enter the English value first.'; return; }
-    profile[key].bn = S.toBn(en); markDirty(); render();
+    profile[key].bn = S.toBn(en);
+    const bnInp = document.querySelector(`[data-key="${CSS.escape(key)}"][data-lang="bn"]`);
+    if (bnInp) bnInp.value = profile[key].bn;
+    markDirty(); updateAll(true, key);
   }
 });
 $('issues').addEventListener('click', event => jump(event.target.closest('[data-jump]')));

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Spectra",
   "short_name": "Spectra",
-  "version": "12.0.0",
+  "version": "12.5.0",
   "description": "Spectra — Smart Password & Passkey Vault, 2FA Authenticator, Live Temp Mail & Auto-Fill",
   "icons": {
     "16": "icons/icon-16.png",

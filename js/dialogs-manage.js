@@ -263,7 +263,7 @@ export function openAllRecoveryOverview(ctx) {
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
       if (globalThis.chrome?.tabs?.create) chrome.tabs.create({ url });
       else window.open(url, '_blank');
-      setTimeout(() => URL.revokeObjectURL(url), 15000);
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
     };
 
     m.el.querySelector('#rcEncExport').onclick = async () => {
@@ -485,7 +485,13 @@ export function openMigrationExport(ctx) {
 }
 
 async function showMigrationQrBatches(accounts) {
-  const uris = encodeMigration(accounts, { batchSize: 5 });
+  let uris = [];
+  try {
+    uris = encodeMigration(accounts, { batchSize: 5 });
+  } catch (e) {
+    return toast(e?.message || 'সিলেক্ট করা অ্যাকাউন্টগুলো Google Migration-এর উপযোগী নয় (শুধু Base32 TOTP/HOTP সাপোর্টেড)');
+  }
+  if (!uris.length) return toast('কোনো বৈধ Base32 অ্যাকাউন্ট সিলেক্ট করা হয়নি');
   let idx = 0;
   const m = openModal(`
     <h3>${ic('upload')} Export QR (<span id="pg">1/${uris.length}</span>)</h3>

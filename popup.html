@@ -4,13 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spectra — Vault, 2FA, Mail & Auto Fill</title>
-  <script src="js/boot.js"></script>
-  <script src="js/imgtool-core.js"></script>
-  <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/premium.css">
-  <link rel="stylesheet" href="css/themes.css?v=1220">
-  <link rel="stylesheet" href="css/luxe.css?v=1220">
-  <link rel="stylesheet" href="css/prestige.css?v=1220">
+  <script src="js/boot.js?v=1250"></script>
+  <link rel="stylesheet" href="css/style.css?v=1250">
+  <link rel="stylesheet" href="css/themes.css?v=1250">
+  <link rel="stylesheet" href="css/minimal.css?v=1250">
 </head>
 <body>
   <!-- App PIN Lock -->
@@ -100,19 +97,10 @@
   <!-- VIEW 4: Spectra Vault (Password & Passkey Vault) -->
   <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html" title="Spectra Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
 
-  <!-- Water-Drop Dock Navigation -->
+  <!-- Bottom Dock Navigation -->
   <nav class="dock" id="dock" aria-label="প্রধান নেভিগেশন">
-    <svg class="goo-defs" width="0" height="0" aria-hidden="true" focusable="false">
-      <defs>
-        <filter id="goo" x="-20%" y="-60%" width="140%" height="220%" color-interpolation-filters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="6.5" result="blur"/>
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
-        </filter>
-      </defs>
-    </svg>
     <div class="dock-liquid" aria-hidden="true">
       <span class="drop drop-main" id="dropMain"></span>
-      <span class="drop drop-trail" id="dropTrail"></span>
     </div>
     <div class="dock-sheen" aria-hidden="true"></div>
 

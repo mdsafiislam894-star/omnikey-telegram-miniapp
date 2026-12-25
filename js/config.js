@@ -1,6 +1,6 @@
-// Spectra Suite v12.3.0 — Unified Configuration (2FA + Temp Mail + Safi Auto-Fill + Spectra Passkey Vault)
+// Spectra Suite v12.5.0 — Unified Configuration (2FA + Temp Mail + Safi Auto-Fill + Spectra Passkey Vault)
 
-export const APP_VERSION = '12.3.0';
+export const APP_VERSION = '12.5.0';
 
 // Google Cloud Console Web OAuth Client ID (Shared with mobile Authenticator Pro PWA)
 // Fixed Extension ID: oecknafmnboocabdbialolfaggbmmffa

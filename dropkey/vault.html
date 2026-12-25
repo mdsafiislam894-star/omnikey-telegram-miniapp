@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spectra — Full Vault</title>
-  <script src="../js/telegram-web-shim.js?v=1201"></script>
-  <script src="theme-boot.js?v=1220"></script>
-  <link rel="stylesheet" href="../css/themes.css?v=1220">
-  <link rel="stylesheet" href="styles.css?v=1201">
+  <script src="../js/telegram-web-shim.js?v=1250"></script>
+  <script src="theme-boot.js?v=1250"></script>
+  <link rel="stylesheet" href="../css/themes.css?v=1250">
+  <link rel="stylesheet" href="styles.css?v=1250">
   <style>
     body { min-height: 100vh; }
     .dash-wrap {
@@ -47,9 +47,9 @@
     .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     @media (max-width: 700px) { .stat-row { grid-template-columns: 1fr 1fr; } }
     .stat-tile {
-      position: relative; overflow: hidden; padding: 18px; border-radius: 22px;
-      background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-card);
-      backdrop-filter: blur(18px); transition: transform 0.22s var(--ease), box-shadow 0.22s ease;
+      position: relative; overflow: hidden; padding: 16px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--border); box-shadow: none;
+      backdrop-filter: none; transition: border-color 0.14s ease;
     }
     .stat-tile::after { content: ""; position: absolute; right: -22px; top: -22px; width: 80px; height: 80px; border-radius: 50%; background: radial-gradient(circle, var(--accent-soft), transparent 70%); }
     .stat-tile:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
@@ -59,11 +59,10 @@
     #v-login .drop-card { border-radius: 30px; animation: sheetPop 0.5s var(--ease); }
     #v-login h1 { background: var(--grad-drop); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: -0.5px; }
   </style>
-  <link rel="stylesheet" href="theme-map.css?v=1220">
-  <link rel="stylesheet" href="prestige.css?v=1220">
+  <link rel="stylesheet" href="theme-map.css?v=1250">
+  <link rel="stylesheet" href="prestige.css?v=1250">
 </head>
 <body>
-  <div class="liquid-bg"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
 
   <div id="v-login" style="position:relative;z-index:1;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;" hidden>
     <div class="drop-card" style="width:400px;max-width:100%;padding:28px 22px;text-align:center;">
@@ -94,7 +93,7 @@
           <div class="drop-emblem sm" style="padding:0;overflow:hidden"><img src="icons/icon48.png" alt="Spectra" style="width:100%;height:100%;object-fit:cover"></div>
           <div>
             <div class="brand-title">Spectra Vault</div>
-            <div style="font-size:10.5px;color:var(--accent);font-weight:700;">Aqua Glass • Premium</div>
+            <div style="font-size:10.5px;color:var(--accent);font-weight:700;">Minimal • Vault</div>
           </div>
         </div>
         <button id="v-theme-btn" class="btn-icon ghost" title="লাইট / ডার্ক মোড">🌙</button>
@@ -240,9 +239,9 @@
   <script src="directories.js"></script>
   <script src="crypto.js"></script>
   <script src="auth.js"></script>
-  <script src="health.js?v=1203"></script>
-  <script src="importer.js?v=1201"></script>
-  <script src="vault.js?v=1204"></script>
-  <script src="v10-ui.js?v=1205"></script>
+  <script src="health.js?v=1250"></script>
+  <script src="importer.js?v=1250"></script>
+  <script src="vault.js?v=1250"></script>
+  <script src="v10-ui.js?v=1250"></script>
 </body>
 </html>

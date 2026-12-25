@@ -1193,7 +1193,7 @@
       if (/(cc-number|cardnumber|card[-_]?num)/.test(sig) && c.number) { setNativeValue(inp, c.number); filled++; }
       else if (/(cc-name|cardholder|name[-_]?on[-_]?card)/.test(sig) && c.holderName) { setNativeValue(inp, c.holderName); filled++; }
       else if (/(cc-exp-month|exp[-_]?month)/.test(sig) && c.expMonth) { setNativeValue(inp, c.expMonth); filled++; }
-      else if (/(cc-exp-year|exp[-_]?year)/.test(sig) && c.expYear) { setNativeValue(inp, c.expYear); filled++; }
+      else if (/(cc-exp-year|exp[-_]?year)/.test(sig) && c.expYear) { setNativeValue(inp, String(c.expYear).replace(/\D/g, '').slice(-2)); filled++; }
       else if (/(cc-exp|expiry|expiration)/.test(sig) && c.expMonth && c.expYear) { setNativeValue(inp, `${c.expMonth}/${String(c.expYear).slice(-2)}`); filled++; }
       else if (/(cc-csc|cvv|cvc|security[-_]?code)/.test(sig) && includeCvv && c.cvv) { setNativeValue(inp, c.cvv); filled++; }
       else if (/(postal|zip)/.test(sig) && c.billingZip) { setNativeValue(inp, c.billingZip); filled++; }

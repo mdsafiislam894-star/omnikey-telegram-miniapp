@@ -7,6 +7,7 @@ import { parseOtpauth, isValidSecret, generateCode, secondsLeft, isHexSecret, cl
 import { decodeMigration, isMigrationUri } from './migration.js';
 import { addAccounts, sameSecret, parseBackupCodesText, findExistingAccountMatch, replaceAccountSecretInPlace } from './store.js';
 import { captureTabQr, startCamera, scanImageFile, launchScreenQrSnipper } from './scanner-ext.js';
+import { getActiveHost } from './site.js';
 import { ic } from './icons.js';
 
 const BRAND_PRESETS = [
@@ -389,6 +390,17 @@ export function openManual(ctx, prefill = {}) {
   previewTimer = setInterval(updateLivePreview, 1000);
   syncTypeFields();
   updateLivePreview();
+  if (!g('domains')) {
+    const syncHost = String(prefill.domains || '').trim();
+    if (syncHost) {
+      q('domains').value = syncHost;
+    } else if (typeof chrome !== 'undefined' && chrome.tabs?.query) {
+      getActiveHost().then((h) => {
+        const clean = String(h || '').replace(/^www\./, '').trim();
+        if (clean && !q('domains').value.trim()) q('domains').value = clean;
+      }).catch(() => {});
+    }
+  }
 
   q('ok').onclick = async () => {
     const type = g('type');

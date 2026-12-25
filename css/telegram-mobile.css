@@ -76,10 +76,10 @@ html:not([data-mode="panel"]) body {
   margin: 0 auto;
   bottom: max(10px, calc(var(--tg-safe-area-inset-bottom, 0px) + 6px));
 }
-.fab { bottom: max(82px, calc(var(--tg-safe-area-inset-bottom, 0px) + 78px)); }
+.fab { bottom: max(82px, calc(var(--tg-safe-area-inset-bottom, 0px) + 76px)); }
 @media (min-width: 500px) {
   .dock { bottom: 18px; }
-  .fab { bottom: 86px; }
+  .fab { bottom: 88px; }
 }
 .om-privacy-shield {
   backdrop-filter: none !important;

@@ -10,10 +10,34 @@ const readSettings = () => { try { return JSON.parse(localStorage.getItem(SETTIN
 
 // ---------- clipboard: wipe a copied 2FA code after 30 s (even if the popup is already closed) ----------
 let clipTimer;
+let clipBarEl = null;
+function showClipCountdownBar(ms) {
+  try {
+    if (!document?.body) return;
+    if (clipBarEl) { clipBarEl.remove(); clipBarEl = null; }
+    const bar = document.createElement('div');
+    bar.className = 'm-copy-bar';
+    const fill = document.createElement('i');
+    fill.style.transitionDuration = `${Math.max(1000, Number(ms) || CLIP_MS)}ms`;
+    bar.appendChild(fill);
+    document.body.appendChild(bar);
+    clipBarEl = bar;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (clipBarEl === bar) bar.classList.add('run');
+    }));
+  } catch {}
+}
+function clearClipCountdownBar() {
+  try {
+    if (clipBarEl) { clipBarEl.remove(); clipBarEl = null; }
+  } catch {}
+}
 export function armClipboardClear() {
   if (readSettings().clipClear === false) return;
   clearTimeout(clipTimer);
+  showClipCountdownBar(CLIP_MS);
   clipTimer = setTimeout(() => {
+    clearClipCountdownBar();
     try {
       if (navigator.clipboard?.writeText) navigator.clipboard.writeText(' ').catch(() => {});
     } catch {}

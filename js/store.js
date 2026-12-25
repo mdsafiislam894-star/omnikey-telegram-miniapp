@@ -144,10 +144,14 @@ export function newAccount(fields) {
     domains: '',
     pinned: false,
     note: '',
+    useCount: 0,
+    lastUsedAt: 0,
     order: now,
     createdAt: now,
     updatedAt: now,
     ...fields,
+    useCount: Math.max(0, Number(fields?.useCount || 0) || 0),
+    lastUsedAt: Math.max(0, Number(fields?.lastUsedAt || 0) || 0),
     backupCodes: normalizeBackupCodes(fields?.backupCodes),
   };
 }
@@ -401,7 +405,14 @@ export function mergeVaults(local, remote) {
   const map = new Map();
   for (const a of [...(remote.accounts || []), ...(local.accounts || [])]) {
     const cur = map.get(a.id);
-    if (!cur || a.updatedAt > cur.updatedAt) map.set(a.id, a);
+    if (!cur) {
+      map.set(a.id, a);
+    } else {
+      const mergedUse = Math.max(Number(cur.useCount || 0), Number(a.useCount || 0));
+      const mergedLast = Math.max(Number(cur.lastUsedAt || 0), Number(a.lastUsedAt || 0));
+      const winner = (a.updatedAt || 0) > (cur.updatedAt || 0) ? a : cur;
+      map.set(a.id, { ...winner, useCount: mergedUse, lastUsedAt: mergedLast });
+    }
   }
   for (const [id, a] of map) {
     if (deleted[id] && deleted[id] >= a.updatedAt) continue;

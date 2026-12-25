@@ -16,6 +16,7 @@ export const ICONS = {
 // ---------- v4.4 unified icon set (same 24px grid, 1.8 round stroke as the dock) ----------
 const P = {
   scan: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
   check: '<path d="M5 12.5l4.4 4.4L19 7.4"/>',
   checkCircle: '<circle cx="12" cy="12" r="8.6"/><path d="M8.4 12.4l2.6 2.6 4.8-5"/>',
   chart: '<path d="M5 20V11M12 20V4.5M19 20v-6.5"/>',

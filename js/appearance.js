@@ -34,23 +34,24 @@ const half = (c) => `<span class="ap-half" style="--pb:${c[0]};--pt:${c[1]};--pa
  */
 export function openAppearance(api) {
   const m = openModal(`
-    <h3>${ic('sparkle')} Spectra · অ্যাপিয়ারেন্স</h3>
+    <h3>${ic('sparkle')} Spectra Atelier</h3>
     <div class="ap-sec">মোড</div>
     <div class="ap-modes" id="apModes">
       <button class="ap-mode" data-m="auto">${ic('monitor')} অটো</button>
       <button class="ap-mode" data-m="dark">${ICONS.moon} ডার্ক</button>
       <button class="ap-mode" data-m="light">${ICONS.sun} লাইট</button>
     </div>
-    <div class="ap-sec">মিনিমাল কালার থিম</div>
+    <div class="ap-sec">লাক্সারি কালার থিম (১০টি × ডার্ক/লাইট)</div>
     <div class="ap-grid" id="apGrid">
       ${THEMES.map((t, idx) => `
         <button class="ap-card" data-p="${t.id}" aria-label="${esc(t.name)}" style="--i:${idx}">
           <span class="ap-prev">${half(t.d)}${half(t.l)}</span>
+          <span class="ap-fam">${esc(t.fam)}</span>
           <span class="ap-name">${esc(t.name)}<small>${esc(t.vibe)}</small></span>
           <span class="ap-tick">${ic('check')}</span>
         </button>`).join('')}
     </div>
-    <p class="ap-foot">১০টি প্রিমিয়াম থিম × ডার্ক/লাইট — আল্ট্রা-লাইটওয়েট ও সুপার-ফাস্ট রেন্ডারিং।</p>`);
+    <p class="ap-foot">Spectra Atelier · ১০টি লাক্সারি থিম × ডার্ক/লাইট — আল্ট্রা-স্মুদ ৬০fps রেন্ডারিং।</p>`);
   const paint = () => {
     m.el.querySelectorAll('.ap-mode').forEach((b) => b.classList.toggle('on', b.dataset.m === api.mode()));
     m.el.querySelectorAll('.ap-card').forEach((b) => b.classList.toggle('on', b.dataset.p === api.palette()));

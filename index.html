@@ -6,12 +6,12 @@
   <title>Spectra — Telegram Web App</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="js/telegram-web-shim.js?v=1250"></script>
-  <script src="js/boot.js?v=1250"></script>
-  <link rel="stylesheet" href="css/style.css?v=1250">
-  <link rel="stylesheet" href="css/themes.css?v=1250">
-  <link rel="stylesheet" href="css/minimal.css?v=1250">
-  <link rel="stylesheet" href="css/telegram-mobile.css?v=1250">
+  <script src="js/telegram-web-shim.js?v=1300"></script>
+  <script src="js/boot.js?v=1300"></script>
+  <link rel="stylesheet" href="css/style.css?v=1300">
+  <link rel="stylesheet" href="css/themes.css?v=1300">
+  <link rel="stylesheet" href="css/atelier.css?v=1300">
+  <link rel="stylesheet" href="css/telegram-mobile.css?v=1300">
 </head>
 <body>
   <!-- App PIN Lock -->
@@ -32,6 +32,7 @@
       <img class="brand-logo" src="icons/icon-128.png" alt="Spectra" width="30" height="30">
       <div class="brand-text">
         <span class="brand-name">Spectra</span>
+        <span class="brand-tag">PRO</span>
       </div>
     </div>
     <div class="top-actions">
@@ -60,6 +61,7 @@
       <input id="search" type="search" placeholder="খুঁজুন (নাম, ইমেইল, গ্রুপ)…  ( / )" autocomplete="off">
       <select id="sort" title="সাজান">
         <option value="manual">ম্যানুয়াল</option>
+        <option value="frequent">জনপ্রিয়</option>
         <option value="issuer">A–Z</option>
         <option value="recent">নতুন</option>
       </select>
@@ -86,7 +88,11 @@
     <div id="empty" class="empty hidden">
       <img class="empty-logo" src="icons/icon-128.png" alt="Spectra" width="68" height="68">
       <h3>কোনো অ্যাকাউন্ট নেই</h3>
-      <p>নিচের <b>+</b> চেপে বর্তমান ট্যাবের QR স্ক্যান করুন অথবা Google Authenticator থেকে ইমপোর্ট করুন।</p>
+      <p>নিচের বাটন চেপে বর্তমান ট্যাবের QR স্ক্যান করুন অথবা Google Authenticator থেকে ইমপোর্ট করুন।</p>
+      <div class="empty-actions">
+        <button type="button" id="emptyScanQr" class="btn primary sm">স্ক্রিন QR</button>
+        <button type="button" id="emptyAddAcc" class="btn sm">+ যোগ / ইমপোর্ট</button>
+      </div>
     </div>
 
     <button id="fab" class="fab" title="অ্যাকাউন্ট যোগ করুন" aria-label="অ্যাকাউন্ট যোগ করুন">
@@ -101,7 +107,7 @@
   <section id="autofillView" class="view hidden"></section>
 
   <!-- VIEW 4: Spectra Vault (Password & Passkey Vault) -->
-  <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html?v=1250" title="Spectra Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
+  <section id="vaultView" class="view hidden" style="padding:0;overflow:hidden;"><iframe id="dropkeyFrame" data-src="dropkey/popup.html?v=1300" title="Spectra Vault" style="width:100%;height:100%;border:0;display:block;background:transparent;"></iframe></section>
 
   <!-- Minimal Capsule Dock Navigation -->
   <nav class="dock" id="dock" aria-label="প্রধান নেভিগেশন">
@@ -130,8 +136,8 @@
   <div id="modalRoot"></div>
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="js/telegram-bg.js?v=1250"></script>
-  <script type="module" src="js/app.js?v=1250"></script>
-  <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js?v=1250').catch(()=>{});});}</script>
+  <script type="module" src="js/telegram-bg.js?v=1300"></script>
+  <script type="module" src="js/app.js?v=1300"></script>
+  <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('./sw.js?v=1300').catch(()=>{});});}</script>
 </body>
 </html>

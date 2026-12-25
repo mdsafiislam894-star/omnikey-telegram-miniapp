@@ -174,6 +174,7 @@ export function createTempMailController(container) {
     serverUrl: DEFAULT_SERVER,
     activeAddr: '',
     activeAddrId: '',
+    addresses: [],
     recentAddrs: [],
     domains: [...(TEMP_MAIL_CONFIG.customDomains || ['safix.tech', 'mdsafiislam.tech'])],
     prefDomain: -1,
@@ -449,6 +450,7 @@ export function createTempMailController(container) {
       const newAddr = res.address.addr;
       state.activeAddr = newAddr;
       state.activeAddrId = res.address.id;
+      state.addresses = [res.address, ...(state.addresses || []).filter((x) => x.addr !== newAddr)];
       state.recentAddrs = [newAddr, ...(state.recentAddrs || []).filter((x) => x !== newAddr)].slice(0, 8);
       await setExtStorage({ activeAddr: newAddr, activeAddrId: res.address.id, recentAddrs: state.recentAddrs });
       chrome.runtime?.sendMessage?.({ type: 'ADDRESS_CHANGED', addr: newAddr }).catch?.(() => {});
@@ -479,6 +481,7 @@ export function createTempMailController(container) {
       const newAddr = res.address.addr;
       state.activeAddr = newAddr;
       state.activeAddrId = res.address.id;
+      state.addresses = [res.address, ...(state.addresses || []).filter((x) => x.addr !== newAddr)];
       state.recentAddrs = [newAddr, ...(state.recentAddrs || []).filter((x) => x !== newAddr)].slice(0, 8);
       await setExtStorage({ activeAddr: newAddr, activeAddrId: res.address.id, recentAddrs: state.recentAddrs });
       chrome.runtime?.sendMessage?.({ type: 'ADDRESS_CHANGED', addr: newAddr }).catch?.(() => {});
@@ -832,9 +835,18 @@ export function createTempMailController(container) {
 
   async function openSiteMailHistoryModal() {
     let map = {};
+    let addrMeta = new Map();
     try {
-      const d = await getExtStorage(['vkSiteMailMap']);
+      const [d, live] = await Promise.all([
+        getExtStorage(['vkSiteMailMap']),
+        api('/api/addresses').catch(() => ({ addresses: state.addresses || [] })),
+      ]);
       map = d.vkSiteMailMap && typeof d.vkSiteMailMap === 'object' ? d.vkSiteMailMap : {};
+      const list = Array.isArray(live?.addresses) ? live.addresses : [];
+      if (list.length) state.addresses = list;
+      for (const a of state.addresses || []) {
+        if (a?.addr) addrMeta.set(String(a.addr).toLowerCase(), a);
+      }
     } catch {}
     const renderHist = () => {
       const entries = Object.entries(map)
@@ -844,16 +856,20 @@ export function createTempMailController(container) {
         <h3>${ic('globe')} সাইট → Temp Mail ডিরেক্টরি <span class="badge-count">${entries.length}</span></h3>
         <p class="hint">কোন সাইটে কোন Temp Mail ব্যবহার করেছিলেন তা এক নজরে দেখুন — ১ ক্লিকে কপি, ফিল্টার বা মুছুন।</p>
         ${entries.length ? `<div class="check-list" style="max-height:300px;overflow-y:auto">
-          ${entries.map(([host, info]) => `
+          ${entries.map(([host, info]) => {
+            const meta = addrMeta.get(String(info.addr).toLowerCase());
+            const badge = meta ? `${meta.locked ? ' 🔒' : ''}${Number(meta.msgCount || 0) > 0 ? ` · 📬 ${toBn(meta.msgCount)}` : ''}` : '';
+            return `
             <div class="check-item" style="align-items:center;gap:6px">
               <div class="ci-info" style="min-width:0">
-                <b>${esc(host)}</b>
+                <b>${esc(host)}${badge}</b>
                 <small style="font-family:ui-monospace,Menlo,monospace;word-break:break-all">${esc(info.addr)}</small>
               </div>
               <button type="button" class="mini" data-smcp="${esc(info.addr)}" title="কপি">${ic('copy', 'sm')}</button>
               <button type="button" class="mini" data-smflt="${esc(info.addr)}" title="ইনবক্সে খুঁজুন">${ic('search', 'sm')}</button>
               <button type="button" class="mini" data-smdel="${esc(host)}" title="মুছুন">${ic('close', 'sm')}</button>
-            </div>`).join('')}
+            </div>`;
+          }).join('')}
         </div>` : '<p class="hint" style="text-align:center;padding:18px 0">এখনো কোনো সাইটের Temp Mail রেকর্ড নেই। কোনো সাইটে মেইল ফিল করলেই এখানে সেভ হবে।</p>'}`;
     };
     const m = openModal(renderHist());
@@ -1177,7 +1193,7 @@ export function createTempMailController(container) {
                 const kb = att.size ? ` · ${(att.size / 1024).toFixed(1)} KB` : '';
                 return `<div style="border:1px solid var(--border-soft,rgba(148,163,184,.25));border-radius:10px;padding:7px">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:${(isImg || isTxt) ? '6px' : '0'}">
-                    <span style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isImg ? '🖼️' : '📄'} ${esc(att.filename || 'file')}<small style="opacity:.7">${kb}</small></span>
+                    <span style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${isImg ? '🖼️' : '📄'} ${esc(att.filename || 'file')}<small style="opacity:.7">${kb}</small>${att.dangerous ? ' <span class="tm-att-warn">⚠️ ঝুঁকিপূর্ণ ফাইল</span>' : ''}</span>
                     <div style="display:flex;gap:4px;flex:none">
                       ${isImg ? `<button type="button" class="btn sm" data-qratt="${i}">📷 QR → 2FA</button>` : ''}
                       ${att.dataUrl ? `<a class="btn sm" href="${esc(att.dataUrl)}" download="${esc(att.filename || 'attachment')}" style="text-decoration:none">⬇️</a>` : ''}
@@ -1395,12 +1411,19 @@ export function createTempMailController(container) {
           </div>
         </div>
 
+        ${(() => {
+          const activeMeta = (state.addresses || []).find((x) => x?.addr && x.addr.toLowerCase() === String(addrText || '').toLowerCase());
+          const isLocked = Boolean(activeMeta?.locked);
+          return `
         <div class="tm-hero-card tm-hero-compact" id="tmHeroCard" title="ক্লিক করলেই ইমেইল কপি হবে">
           <div class="tm-hero-row">
             <code class="tm-hero-addr" id="tmAddrText" style="font-size:${addrFontSize(addrText)}">${esc(addrText)}</code>
+            <button type="button" class="tm-hero-lock" id="tmLockAddrBtn" data-locked="${isLocked ? '1' : '0'}" title="${isLocked ? 'লকড ঠিকানা — আনলক করতে ক্লিক করুন' : 'ঠিকানা লক করুন (ক্লিনআপে মুছবে না)'}">${isLocked ? '🔒' : '🔓'}</button>
             <button class="tm-hero-copy" id="tmCopyBtn" title="কপি করুন">${ic('copy')}</button>
           </div>
-        </div>
+          ${isLocked ? '<span class="tm-hero-lock-pill">🔒 সুরক্ষিত ঠিকানা</span>' : ''}
+        </div>`;
+        })()}
 
         <div class="tm-actions-min">
           <button class="btn tm-btn-grad sm" id="tmRandBtn">${ic('rotate','sm')} র‍্যান্ডম</button>
@@ -1453,6 +1476,14 @@ export function createTempMailController(container) {
             const cardsHtml = visibleMsgs.map((msg, idx) => {
             const brand = detectBrand(msg.from, msg.subject, msg.service);
             const link = pickLink(msg);
+            const catMap = {
+              otp: { cls: 'otp', label: '🔑 OTP' },
+              security: { cls: 'security', label: '🛡️ সিকিউরিটি' },
+              order: { cls: 'order', label: '📦 অর্ডার' },
+              renewal: { cls: 'renewal', label: '🔄 রিনিউয়াল' },
+            };
+            const catInfo = catMap[String(msg.category || '').toLowerCase()] || (msg.otp ? catMap.otp : null);
+            const catPill = catInfo ? `<span class="tm-cat-pill ${catInfo.cls}">${catInfo.label}</span>` : '';
             return `
               <article class="tm-msg-card ${!msg.read ? 'unread' : ''}" data-mid="${esc(msg.id)}">
                 <div class="avatar" style="background:${sevenColor(idx)}">${esc(brand.initial)}</div>
@@ -1462,7 +1493,7 @@ export function createTempMailController(container) {
                     <span class="mini-muted">${formatExpiryShort(msg) ? `${esc(formatExpiryShort(msg))} · ` : ''}${esc(formatBengaliTime(msg.date))}</span>
                   </div>
                   <div class="name">${esc(msg.subject || '(কোনো বিষয় নেই)')}</div>
-                  ${msg.to ? `<div class="mini-muted" style="font-size:10.5px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">📩 ${esc(msg.to)}</div>` : ''}
+                  ${(catPill || msg.to) ? `<div style="display:flex;align-items:center;gap:5px;margin-top:2px;min-width:0">${catPill}${msg.to ? `<span class="mini-muted" style="font-size:10.5px;font-family:ui-monospace,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">📩 ${esc(msg.to)}</span>` : ''}</div>` : ''}
                 </div>
                 ${msg.otp ? `
                   <button class="tm-otp-pill" data-motp="${esc(msg.otp)}" title="ক্লিক করলে কপি ও অটো-ফিল হবে">
@@ -1538,6 +1569,28 @@ export function createTempMailController(container) {
     };
     container.querySelector('#tmCopyBtn').onclick = copyActiveAddr;
     container.querySelector('#tmHeroCard').onclick = copyActiveAddr;
+    const lockAddrBtn = container.querySelector('#tmLockAddrBtn');
+    if (lockAddrBtn) {
+      lockAddrBtn.onclick = async (e) => {
+        e.stopPropagation();
+        if (!state.activeAddr) return;
+        const curLocked = lockAddrBtn.dataset.locked === '1';
+        try {
+          const res = await api(`/api/addresses/${encodeURIComponent(state.activeAddr)}/meta`, {
+            method: 'POST',
+            body: JSON.stringify({ locked: !curLocked }),
+          });
+          const nextLocked = Boolean(res?.locked);
+          const idx = (state.addresses || []).findIndex((x) => x?.addr && x.addr.toLowerCase() === state.activeAddr.toLowerCase());
+          if (idx >= 0) state.addresses[idx] = { ...state.addresses[idx], locked: nextLocked };
+          else state.addresses = [...(state.addresses || []), { addr: state.activeAddr, id: state.activeAddrId || state.activeAddr, locked: nextLocked }];
+          render();
+          toast(nextLocked ? '🔒 ঠিকানা লক করা হয়েছে — ক্লিনআপে মুছবে না' : '🔓 ঠিকানা আনলক করা হয়েছে');
+        } catch (err) {
+          toast(err?.message || 'লক আপডেট ব্যর্থ');
+        }
+      };
+    }
     const rememberSiteTempMail = async (addr) => {
       try {
         const tabs = await chrome.tabs?.query?.({ active: true, lastFocusedWindow: true });
@@ -1725,6 +1778,7 @@ export function createTempMailController(container) {
       // Always verify activeAddr against live server so Render restarts / multi-browser switches never show a dead address!
       const addrList = await api('/api/addresses').catch(() => ({ addresses: [] }));
       const serverAddrs = addrList.addresses || [];
+      state.addresses = serverAddrs;
       const matched = state.activeAddr && serverAddrs.find((x) => x.addr.toLowerCase() === state.activeAddr.toLowerCase());
       if (matched) {
         state.activeAddr = matched.addr;

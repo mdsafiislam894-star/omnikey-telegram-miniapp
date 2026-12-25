@@ -709,7 +709,10 @@
 
   function buildVaultRowHtml(item, isCurrentSite) {
     const isPk = item.kind === 'passkey';
-    const pkBadge = (isPk || item.hasPasskey) ? '<span class="badge-passkey">Passkey</span>' : '';
+    const pkBadge = (isPk || item.hasPasskey) ? '<span class="dk-pk-badge">⚡ PK</span>' : '';
+    const pwTs = !isPk ? Number(item.raw?.passwordUpdatedAt || item.raw?.updatedAt || item.raw?.createdAt || 0) : 0;
+    const isStalePw = pwTs > 0 && (Date.now() - pwTs) > 180 * 86400000;
+    const ageBadge = isStalePw ? '<span class="dk-age-badge" title="১৮০+ দিন পুরনো পাসওয়ার্ড — বদলানোর পরামর্শ">⏱</span>' : '';
     const favStar = item.favorite ? '<span style="font-size:11px;">⭐</span>' : '';
     const launchIcon = isCurrentSite
       ? `<button class="btn-icon ghost act-fill" title="অটো-ফিল করুন"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>`
@@ -721,7 +724,7 @@
         <div class="item-info">
           <div class="item-title">
             <span class="item-title-text">${escapeHtml(item.title)}</span>
-            ${favStar}${pkBadge}
+            ${favStar}${pkBadge}${ageBadge}
           </div>
           <div class="item-sub">${escapeHtml(item.sub)}</div>
           ${(() => {
@@ -1125,12 +1128,20 @@
       return;
     }
 
+    const isSafeHttps = (u) => {
+      try { return new URL(String(u || '')).protocol === 'https:'; } catch { return false; }
+    };
     issuesEl.innerHTML = reports.map(r => {
       const it = r.item;
       const sevPill = r.severity === 3 ? '<span class="pill danger">CRITICAL</span>' : r.severity === 2 ? '<span class="pill amber">HIGH RISK</span>' : '<span class="pill cyan">ADVICE</span>';
       const lines = r.reasons.map(rs => `<div class="risk-line ${rs.type === 'leaked' ? 'crit' : ''}">• ${escapeHtml(rs.text)}</div>`).join('');
-      const quick2fa = r.tfaUrl ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(r.tfaUrl)}">🔐 2FA</button>` : '';
-      const quickPk = r.passkeyUrl ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(r.passkeyUrl)}">⚡ Passkey</button>` : '';
+      const dir = (window.DropKeyDirectories && window.DropKeyDirectories.lookupSite) ? window.DropKeyDirectories.lookupSite(it.url || it.name) : null;
+      const tfaLink = isSafeHttps(r.tfaUrl) ? r.tfaUrl : (dir && isSafeHttps(dir.tfaUrl) ? dir.tfaUrl : '');
+      const pkLink = isSafeHttps(r.passkeyUrl) ? r.passkeyUrl : (dir && isSafeHttps(dir.passkeyUrl) ? dir.passkeyUrl : '');
+      const needsStrongPw = r.reasons.some(x => x.type === 'weak' || x.type === 'reused' || x.type === 'leaked' || x.type === 'personal');
+      const strongBtn = needsStrongPw ? `<button type="button" class="btn btn-sm btn-mint gen-strong-btn" title="১৬-অক্ষরের শক্তিশালী পাসওয়ার্ড তৈরি ও কপি">⚡ শক্তিশালী পাসওয়ার্ড</button>` : '';
+      const quick2fa = tfaLink ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(tfaLink)}">🛡️ 2FA সেটআপ</button>` : '';
+      const quickPk = pkLink ? `<button type="button" class="btn btn-sm btn-glass open-url-btn" data-url="${escapeHtml(pkLink)}">🔑 Passkey</button>` : '';
       return `
         <div class="risk-card" data-fix-id="${escapeHtml(it.id)}">
           <div style="display:flex;align-items:center;gap:10px;">
@@ -1140,7 +1151,7 @@
               <div class="item-sub">${escapeHtml(it.user || '—')}</div>
             </div>
             <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
-              ${quick2fa}${quickPk}
+              ${strongBtn}${quick2fa}${quickPk}
               <button class="btn btn-sm btn-aqua fix-btn">ঠিক করুন</button>
             </div>
           </div>
@@ -1152,12 +1163,25 @@
     issuesEl.querySelectorAll('.open-url-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const u = btn.getAttribute('data-url');
-        if (u) chrome.tabs.create({ url: u });
+        if (u && isSafeHttps(u)) chrome.tabs.create({ url: u });
       });
     });
     issuesEl.querySelectorAll('[data-fix-id]').forEach(card => {
+      const id = card.getAttribute('data-fix-id');
+      const strongBtn = card.querySelector('.gen-strong-btn');
+      if (strongBtn) {
+        strongBtn.addEventListener('click', async () => {
+          const it = vault.logins.find(x => x.id === id);
+          if (!it) return;
+          const pw = C.generatePassword({ length: 16, upper: true, lower: true, digits: true, symbols: true });
+          try { await navigator.clipboard.writeText(pw); } catch {}
+          openEditModal(it);
+          const inp = $('ed-pass');
+          if (inp) { inp.value = pw; inp.type = 'text'; updateEditStrength(); }
+          toast('⚡ ১৬-অক্ষরের শক্তিশালী পাসওয়ার্ড তৈরি ও কপি হয়েছে — সেভ করুন!');
+        });
+      }
       card.querySelector('.fix-btn').addEventListener('click', () => {
-        const id = card.getAttribute('data-fix-id');
         const it = vault.logins.find(x => x.id === id);
         if (it) openEditModal(it);
       });

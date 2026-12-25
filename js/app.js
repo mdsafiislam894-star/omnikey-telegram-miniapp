@@ -517,6 +517,7 @@ function visibleAccounts() {
     manual: (a, b) => a.order - b.order,
     issuer: (a, b) => (a.issuer || a.name).localeCompare(b.issuer || b.name),
     recent: (a, b) => b.createdAt - a.createdAt,
+    frequent: (a, b) => ((b.useCount || 0) - (a.useCount || 0)) || ((b.lastUsedAt || 0) - (a.lastUsedAt || 0)) || (a.order - b.order),
   }[settings.sort] || (() => 0);
   const useSite = settings.siteAware !== false && !reorderMode && !settings.group;
   const scores = new Map();
@@ -583,6 +584,17 @@ function cardHtml(a, idx, total) {
         <button class="mini" data-edit="${a.id}" title="এডিট / ডিলিট / QR">${ICONS.edit}</button>
       </div>`}
   </div>`;
+}
+
+let _useSaveTimer = null;
+function bumpAccountUse(id) {
+  const acc = vault.accounts.find((x) => x.id === id);
+  if (!acc) return;
+  acc.useCount = (Number(acc.useCount || 0) || 0) + 1;
+  acc.lastUsedAt = Date.now();
+  acc.updatedAt = Date.now();
+  clearTimeout(_useSaveTimer);
+  _useSaveTimer = setTimeout(() => { try { saveVault(vault); } catch {} }, 1200);
 }
 
 const LIST_BATCH = isMobileLite ? 25 : 60;
@@ -662,6 +674,7 @@ function render(resetLimit = true) {
         const useRaw = (left <= 4 && nextRaw) ? nextRaw : raw;
         const usedNext = left <= 4 && Boolean(nextRaw);
         await copyText(useRaw, true);
+        bumpAccountUse(id);
         try {
           const ok = await autofillOtpInActiveTab(useRaw);
           toast(ok ? (usedNext ? `⏱️ পরের কোড (${useRaw}) ট্যাবে অটো-ফিল হয়েছে ⚡` : 'কোড ট্যাবে অটো-ফিল হয়েছে ⚡') : 'অটো-ফিল ফিল্ড মেলেনি — কোড কপি হয়েছে ✓');
@@ -670,6 +683,7 @@ function render(resetLimit = true) {
       }
       if (settings.hideCodes && codeEl?.classList.contains('hide')) reveal(id);
       if (settings.autoCopy && raw && (await copyText(raw, true))) {
+        bumpAccountUse(id);
         card.classList.add('copied');
         const tag = card.querySelector(`[data-copied="${id}"]`);
         tag?.classList.remove('hidden');
@@ -840,6 +854,8 @@ $('#palBtn').onclick = openPaletteNow;
 
 // ---------- boot ----------
 $('#fab').onclick = () => openAddMenu(ctx);
+if ($('#emptyAddAcc')) $('#emptyAddAcc').onclick = () => openAddMenu(ctx);
+if ($('#emptyScanQr')) $('#emptyScanQr').onclick = () => openAddMenu(ctx);
 if ($('#qQuickAdd')) $('#qQuickAdd').onclick = () => openManual(ctx);
 if ($('#qRecVault')) $('#qRecVault').onclick = () => openAllRecoveryOverview(ctx);
 if ($('#qPassGen')) $('#qPassGen').onclick = () => openPasswordGenerator();

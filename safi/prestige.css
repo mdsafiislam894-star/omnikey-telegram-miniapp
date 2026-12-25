@@ -1,15 +1,18 @@
-/* Spectra Profile (Safi) — Minimal Precision Layer (v12.5.0)
-   ZERO backdrop-filter on 70+ cards • Smooth scroll on 2GB RAM phones */
+/* Spectra Profile (Safi) — Atelier Luxe Precision Layer (v13.0.0)
+   Rich layered surfaces & specular top-rim • ZERO backdrop-filter on 70+ cards */
 :root:root body {
-  font-family: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", "Hind Siliguri", sans-serif;
-  background: var(--t-bg, #09090b);
-  color: var(--t-text, #f4f4f5);
+  font-family: var(--x-font, "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Bengali", "Hind Siliguri", sans-serif);
+  background:
+    radial-gradient(560px 320px at -6% -8%, var(--t-aur1, rgba(226, 190, 115, .18)), transparent 68%),
+    radial-gradient(480px 300px at 108% 106%, var(--t-aur2, rgba(184, 135, 50, .09)), transparent 70%),
+    var(--t-bg, #070709);
+  color: var(--t-text, #f6f1e6);
 }
 :root:root :is(.card, .stat, .field, .job, .status, .issue) {
-  background: var(--t-sheet, #111114);
-  border: 1px solid color-mix(in srgb, var(--t-text) 10%, transparent);
-  border-radius: 12px;
-  box-shadow: none;
+  background: var(--x-card-bg, var(--t-sheet, #111116));
+  border: 1px solid var(--x-edge, color-mix(in srgb, var(--t-text) 12%, transparent));
+  border-radius: var(--x-rc, 16px);
+  box-shadow: inset 0 1px 0 var(--t-hi, rgba(255, 255, 255, .11)), 0 10px 24px -18px var(--t-sh, rgba(0, 0, 0, .58));
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
@@ -17,44 +20,55 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 128px;
 }
+:root:root .stat b, :root:root .stat strong { color: var(--t-accent); }
 :root:root .btn {
-  min-height: 34px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--t-text) 6%, var(--t-sheet));
-  border: 1px solid color-mix(in srgb, var(--t-text) 14%, transparent);
+  min-height: 36px;
+  border-radius: var(--x-rb, 11px);
+  background: var(--x-btn2-bg, var(--t-sheet));
+  border: var(--x-btn2-bd, 1px solid var(--x-edge));
   color: var(--t-text);
-  box-shadow: none;
-  font-weight: 600;
-  transition: background .12s, border-color .12s, transform .1s;
+  box-shadow: inset 0 1px 0 var(--t-hi, rgba(255, 255, 255, .09));
+  font-weight: 650;
+  transition: background .14s, border-color .14s, transform .12s, box-shadow .14s;
 }
-:root:root .btn:hover { transform: none; border-color: color-mix(in srgb, var(--t-accent) 48%, transparent); background: color-mix(in srgb, var(--t-text) 10%, var(--t-sheet)); }
-:root:root .btn:active { transform: scale(.97); }
-:root:root .btn.small { min-height: 27px; border-radius: 8px; }
+:root:root .btn:hover { transform: translateY(-1px); border-color: var(--x-edge-hi, var(--t-accent)); }
+:root:root .btn:active { transform: scale(.965); }
+:root:root .btn.small { min-height: 28px; border-radius: 9px; }
 :root:root .btn.primary, :root:root .btn.primary:hover {
-  background: var(--t-accent);
-  border-color: var(--t-accent);
-  color: var(--t-on, #111);
-  box-shadow: none;
+  background: var(--x-btn-bg, linear-gradient(135deg, var(--t-g1), var(--t-g2)));
+  border: var(--x-btn-bd, 1px solid color-mix(in srgb, var(--t-g1) 52%, #fff));
+  color: var(--t-on, #1c1203);
+  box-shadow: var(--x-btn-sh, 0 8px 18px -10px color-mix(in srgb, var(--t-accent) 55%, transparent));
+  font-weight: 750;
 }
 :root:root :is(input[type=text], input[type=search], input[type=url], input[type=date], input:not([type]), select, textarea) {
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--t-text) 4%, var(--t-sheet));
-  border: 1px solid color-mix(in srgb, var(--t-text) 12%, transparent);
+  border-radius: var(--x-ri, 11px);
+  background: var(--x-in-bg, var(--t-sheet));
+  border: 1px solid var(--x-edge, color-mix(in srgb, var(--t-text) 12%, transparent));
   color: var(--t-text);
-  box-shadow: none;
+  box-shadow: var(--x-in-sh, inset 0 1px 3px rgba(0, 0, 0, .12));
 }
 :root:root :is(input, select, textarea):focus {
-  border-color: color-mix(in srgb, var(--t-accent) 55%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--t-accent) 14%, transparent);
+  border-color: var(--x-edge-hi, var(--t-accent));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--t-accent) 16%, transparent);
   outline: 0;
 }
-:root:root .tabs { border-radius: 11px; background: color-mix(in srgb, var(--t-text) 4%, var(--t-sheet)); border: 1px solid color-mix(in srgb, var(--t-text) 10%, transparent); box-shadow: none; }
-:root:root .tabs button { border-radius: 9px; }
-:root:root .tabs button[aria-selected=true] { background: var(--t-text); color: var(--t-bg); box-shadow: none; }
-:root:root .nav a { border-radius: 9px; border: 1px solid transparent; transition: background .12s; }
-:root:root .nav a:hover { transform: none; background: color-mix(in srgb, var(--t-text) 5%, transparent); }
-:root:root .nav a[aria-current=true] { background: color-mix(in srgb, var(--t-accent) 12%, transparent); border-color: color-mix(in srgb, var(--t-accent) 40%, transparent); box-shadow: none; }
-:root:root .nav .meter i { background: var(--t-accent); }
+:root:root .tabs { border-radius: 13px; background: var(--x-card-bg, var(--t-sheet)); border: 1px solid var(--x-edge); box-shadow: inset 0 1px 0 var(--t-hi); }
+:root:root .tabs button { border-radius: 10px; }
+:root:root .tabs button[aria-selected=true] {
+  background: linear-gradient(135deg, var(--t-g1), var(--t-g2));
+  color: var(--t-on);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 4px 12px -5px color-mix(in srgb, var(--t-accent) 55%, transparent);
+  font-weight: 750;
+}
+:root:root .nav a { border-radius: 11px; border: 1px solid transparent; transition: background .14s, border-color .14s; }
+:root:root .nav a:hover { background: color-mix(in srgb, var(--t-accent) 9%, transparent); }
+:root:root .nav a[aria-current=true] {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--t-accent) 18%, var(--t-sheet)), color-mix(in srgb, var(--t-accent) 7%, var(--t-sheet)));
+  border-color: color-mix(in srgb, var(--t-accent) 42%, transparent);
+  box-shadow: inset 0 1px 0 var(--t-hi);
+}
+:root:root .nav .meter i { background: linear-gradient(90deg, var(--t-g2), var(--t-accent), var(--t-g1)); }
 :root:root .switch input { background: color-mix(in srgb, var(--t-text) 14%, transparent); box-shadow: none; }
-:root:root .switch input:checked { background: var(--t-accent); }
-:root:root .bar { background: var(--t-bg); border-top: 1px solid color-mix(in srgb, var(--t-text) 10%, transparent); }
+:root:root .switch input:checked { background: linear-gradient(135deg, var(--t-g1), var(--t-g2)); }
+:root:root .bar { background: var(--t-sheet); border-top: 1px solid var(--x-edge); }

@@ -124,14 +124,16 @@
     return Math.abs(h);
   }
 
-  const VALID_PALETTES = ['obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic', 'onyx'];
+  const VALID_PALETTES = ['prism', 'obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic'];
   function applyTheme(theme, palette) {
     const prefs = getParentThemePrefs();
     const t = theme === 'dark' || theme === 'light' ? theme : (prefs?.theme === 'dark' ? 'dark' : 'light');
-    const raw = palette || prefs?.palette || 'obsidian';
-    const p = VALID_PALETTES.includes(raw) ? raw : 'obsidian';
+    const raw = palette || prefs?.palette || 'prism';
+    const p = VALID_PALETTES.includes(raw) ? raw : 'prism';
     document.documentElement.setAttribute('data-theme', t);
     document.documentElement.setAttribute('data-palette', p);
+    const fx = prefs?.fx === false ? 'off' : 'on';
+    document.documentElement.setAttribute('data-fx', fx);
     const btn = $('btn-theme');
     if (btn) btn.textContent = t === 'dark' ? '☀️' : '🌙';
     const chk = $('set-dark-mode');
@@ -294,7 +296,7 @@
   async function init() {
     settings = await C.getSettings();
     const prefs = getParentThemePrefs();
-    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'obsidian');
+    applyTheme(prefs?.theme || settings.theme || 'light', prefs?.palette || 'prism');
 
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     activeTab = tab || null;
@@ -1247,6 +1249,9 @@
     if (!d || typeof d !== 'object') return;
     if (d.type === 'VOLTKEY_THEME_SYNC') {
       applyTheme(d.theme, d.palette);
+      if (typeof d.fx === 'boolean') {
+        document.documentElement.setAttribute('data-fx', d.fx ? 'on' : 'off');
+      }
     } else if (d.type === 'VOLTKEY_REFRESH_VAULT') {
       try {
         session = await C.getSession();

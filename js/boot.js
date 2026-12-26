@@ -1,16 +1,19 @@
-// Runs before first paint. Decides ONE fixed layout so every tab/option has the same size.
-//  - Toolbar popup  -> locked 400 x 600 (Chrome's own popup maximum height)
-//  - Side panel     -> fluid width, full height (same inner layout)
+// Runs before first paint. Defaults to Light Mode Liquid Prism Bento with FX ON.
 (function () {
   var panel = /[?&]mode=panel/.test(location.search) || window.innerHeight > 620 || window.innerWidth > 460;
-  document.documentElement.setAttribute('data-mode', panel ? 'panel' : 'popup');
-  var valid = ['obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic', 'onyx'];
+  var r = document.documentElement;
+  r.setAttribute('data-mode', panel ? 'panel' : 'popup');
+  var valid = ['prism', 'obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic'];
   try {
     var p = JSON.parse(localStorage.getItem('voltkeyThemePrefs') || 'null');
-    if (p && p.theme) document.documentElement.setAttribute('data-theme', p.theme);
-    var pal = (p && valid.indexOf(p.palette) !== -1) ? p.palette : 'obsidian';
-    document.documentElement.setAttribute('data-palette', pal);
-  } catch (e) {
-    document.documentElement.setAttribute('data-palette', 'obsidian');
-  }
+    if (p && p.uiVersion === 14) {
+      r.setAttribute('data-theme', p.theme === 'dark' ? 'dark' : 'light');
+      r.setAttribute('data-palette', valid.indexOf(p.palette) !== -1 ? p.palette : 'prism');
+      r.setAttribute('data-fx', p.fx === false ? 'off' : 'on');
+      return;
+    }
+  } catch (e) {}
+  r.setAttribute('data-theme', 'light');
+  r.setAttribute('data-palette', 'prism');
+  r.setAttribute('data-fx', 'on');
 })();

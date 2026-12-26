@@ -30,6 +30,8 @@ export async function openMenu(ctx) {
       <div class="stat-card"><b>${user ? 'চালু' : 'বন্ধ'}</b><span>অটো-সিঙ্ক</span></div>
     </div>
     ${curHost ? `<button class="menu-item" data-a="toggleSite"><span class="ico">${ic('shieldCheck')}</span><span>${isHostOff ? `✅ এই সাইটে চালু করুন` : `🚫 এই সাইটে অটো-ফিল বন্ধ`}<small>${esc(curHost)}${isHostOff ? ' — বর্তমানে বন্ধ আছে' : ' — গেম/ভারী সাইটে স্পিড বাড়াতে বন্ধ করুন'}</small></span></button>` : ''}
+    <button class="menu-item" data-a="appearance"><span class="ico">${ic('sparkle')}</span><span>অ্যাপিয়ারেন্স — থিম ও FX<small>১০টি কালার থিম, লাইট/ডার্ক ও অ্যানিমেশন টগল</small></span></button>
+    <button class="menu-item" data-a="palette"><span class="ico">${ic('search')}</span><span>কমান্ড প্যালেট (Ctrl+K)<small>যেকোনো ফিচার বা অ্যাকাউন্ট দ্রুত খুঁজুন</small></span></button>
     <button class="menu-item" data-a="sidepanel"><span class="ico">${ic('panel')}</span><span>সাইড প্যানেলে খুলুন<small>যেকোনো ওয়েবসাইটের পাশে পিন করে রাখুন</small></span></button>
     <button class="menu-item" data-a="sync"><span class="ico">${ic('cloud')}</span><span>Google ব্যাকআপ ও সিঙ্ক<small>${user ? esc(user.email) : 'Continue with Google দিয়ে কানেক্ট করুন'}</small></span></button>
     <button class="menu-item" data-a="exportOmni"><span class="ico">${ic('save')}</span><span>এক ক্লিকে .omnikey পূর্ণ ব্যাকআপ<small>2FA + ভল্ট + Safi + মেইল + ডকস — সব ১ ফাইলে</small></span></button>
@@ -67,6 +69,8 @@ export async function openMenu(ctx) {
     }
     m.close();
     ({
+      appearance: () => ctx.openAppearance?.(),
+      palette: () => ctx.openPalette?.(),
       sidepanel: () => ctx.openSidePanel(),
       sync: () => openSync(ctx),
       exportOmni: () => exportUnifiedFile(ctx),

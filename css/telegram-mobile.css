@@ -1,4 +1,4 @@
-/* Spectra Minimal — Telegram Mini App Responsive Shell (v12.5.0) */
+/* Spectra Liquid Prism — Telegram Mini App Responsive Shell (v14.0.0) */
 html,
 html:not([data-mode="panel"]) {
   width: 100%;
@@ -10,7 +10,7 @@ html:not([data-mode="panel"]) {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: var(--m-bg, var(--bg));
+  background: var(--t-bg, #f1f6fd);
 }
 body,
 html:not([data-mode="panel"]) body {
@@ -29,20 +29,25 @@ html:not([data-mode="panel"]) body {
   position: relative;
 }
 @media (max-width: 370px) {
-  .topbar { padding: 8px 9px; gap: 6px; }
-  .searchbar { padding: 8px 9px 5px; }
-  .nx-qstrip { margin: 0 9px 7px; gap: 4px; }
-  .nx-qpill { font-size: 9.8px; padding: 0 3px; }
-  .dock { left: 9px; right: 9px; }
+  .liquid-topbar { margin: 6px 8px 5px; padding: 3px 4px; gap: 3px; height: 42px; }
+  .brand-orb { width: 28px; height: 28px; }
+  .brand-orb .brand-logo { width: 26px; height: 26px; }
+  :root .liquid-topbar .dock-btn .dock-label { font-size: 10px !important; }
+  :root .liquid-topbar .icon-btn { width: 24px; height: 24px; }
+  :root .searchbar { padding: 1px 8px 5px; }
+  :root .nx-qstrip { margin: 0 8px 5px; gap: 4px; }
+  :root .nx-qpill { font-size: 9.2px; padding: 0 2px; }
+  :root .chips { padding: 0 8px 6px; }
+  :root #list.list { padding: 2px 8px 70px; gap: 6px; }
 }
 @media (min-width: 500px) {
   body {
     height: calc(100dvh - 16px);
     max-height: calc(100dvh - 16px);
     margin: 8px auto;
-    border-radius: 22px;
-    border: 1px solid var(--m-line-strong);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, .48);
+    border-radius: 26px;
+    border: 1.5px solid var(--x-edge, rgba(255, 255, 255, .96));
+    box-shadow: 0 26px 64px rgba(14, 116, 144, .22);
   }
 }
 .view:not(.hidden) {
@@ -63,24 +68,14 @@ html:not([data-mode="panel"]) body {
 }
 #vaultView { padding: 0; overflow: hidden; }
 #vaultView iframe { width: 100%; height: 100%; border: 0; display: block; }
-.list {
+:root #list.list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-#sideBtn { display: none; }
-.dock {
-  max-width: 436px;
-  margin: 0 auto;
-  bottom: max(10px, calc(var(--tg-safe-area-inset-bottom, 0px) + 6px));
-}
-.fab { bottom: max(82px, calc(var(--tg-safe-area-inset-bottom, 0px) + 76px)); }
-@media (min-width: 500px) {
-  .dock { bottom: 18px; }
-  .fab { bottom: 88px; }
-}
+:root .fab { bottom: max(16px, calc(var(--tg-safe-area-inset-bottom, 0px) + 12px)); right: 14px; }
 .om-privacy-shield {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;

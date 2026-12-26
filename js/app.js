@@ -26,8 +26,10 @@ const PALETTE_ORDER = PALETTE_IDS;
 const PALETTE_LABELS = Object.fromEntries(THEMES.map((t) => [t.id, t.name]));
 const SETTINGS_KEY = 'authpro.settings.v1';
 const settings = {
-  theme: 'auto',
-  palette: 'obsidian',
+  theme: 'light',
+  palette: 'prism',
+  fx: true,
+  uiVersion: 14,
   hideCodes: false,
   autoCopy: true,
   showNextCode: true,
@@ -39,7 +41,15 @@ const settings = {
   autoLockMin: 5,
   lockOnBlur: false,
   siteAware: true,
-  ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'),
+  ...(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+      if (saved && saved.uiVersion !== 14) {
+        return { ...saved, theme: 'light', palette: 'prism', fx: true, uiVersion: 14 };
+      }
+      return saved;
+    } catch { return {}; }
+  })(),
 };
 let query = '';
 let reorderMode = false;
@@ -53,7 +63,11 @@ function resolvedTheme() {
 }
 
 function resolvedPalette() {
-  return PALETTE_ORDER.includes(settings.palette) ? settings.palette : 'obsidian';
+  return PALETTE_ORDER.includes(settings.palette) ? settings.palette : 'prism';
+}
+
+function resolvedFx() {
+  return settings.fx !== false;
 }
 
 function syncAuthLockStorage({ unlocked = null } = {}) {
@@ -82,19 +96,27 @@ function saveSettings() {
 function applyTheme() {
   const t = resolvedTheme();
   const p = resolvedPalette();
+  const fx = resolvedFx();
   document.documentElement.dataset.theme = t;
   document.documentElement.dataset.palette = p;
-  try { localStorage.setItem('voltkeyThemePrefs', JSON.stringify({ theme: t, palette: p })); } catch {}
-  try { if (globalThis.chrome?.storage?.local) chrome.storage.local.set({ omnikeyThemePrefs: { theme: t, palette: p } }); } catch {}
+  document.documentElement.dataset.fx = fx ? 'on' : 'off';
+  const prefs = { theme: t, palette: p, fx, uiVersion: 14 };
+  try { localStorage.setItem('voltkeyThemePrefs', JSON.stringify(prefs)); } catch {}
+  try { if (globalThis.chrome?.storage?.local) chrome.storage.local.set({ omnikeyThemePrefs: prefs }); } catch {}
   const tb = $('#themeBtn');
   if (tb) {
     tb.innerHTML = t === 'light' ? ICONS.moon : ICONS.sun;
     tb.title = t === 'light' ? 'ডার্ক মোড' : 'লাইট মোড';
   }
+  const fb = $('#fxBtn');
+  if (fb) {
+    fb.classList.toggle('on', fx);
+    fb.title = fx ? 'অ্যানিমেশন চালু আছে (বন্ধ করতে ক্লিক)' : 'অ্যানিমেশন বন্ধ আছে (চালু করতে ক্লিক)';
+  }
   const pb = $('#paletteBtn');
-  if (pb) pb.title = `অ্যাপিয়ারেন্স: ${PALETTE_LABELS[p] || p}`;
+  if (pb) pb.title = `Spectra · থিম: ${PALETTE_LABELS[p] || p}`;
   try {
-    $('#dropkeyFrame')?.contentWindow?.postMessage({ type: 'VOLTKEY_THEME_SYNC', theme: t, palette: p }, location.origin);
+    $('#dropkeyFrame')?.contentWindow?.postMessage({ type: 'VOLTKEY_THEME_SYNC', theme: t, palette: p, fx }, location.origin);
   } catch {}
 }
 
@@ -379,6 +401,7 @@ const ctx = {
   openAudit: () => openAudit(ctx, { onFix: (w) => (w === 'sync' ? openSync(ctx) : openSecurity(ctx)) }),
   openDocs: () => openDocsTool(),
   openPalette: () => openPaletteNow(),
+  openAppearance: () => openAppearanceNow(),
   openPassGen: () => openPasswordGenerator(),
   openAllRecovery: () => openAllRecoveryOverview(ctx),
   syncDropKeyForUser: (interactive) => ensureAndSyncDropKeyForGoogleUser(drive.getUser(), interactive),
@@ -404,55 +427,16 @@ function tabRect(tab) {
 
 function placeDrop(r) {
   const main = $('#dropMain');
-  const trail = $('#dropTrail');
   if (!main) return;
-  if (isMobileLite) {
-    main.style.left = '0px';
-    main.style.width = r.w + 'px';
-    main.style.transform = `translate3d(${r.x}px, 0, 0)`;
-    dropPos = r;
-    return;
-  }
-  for (const el of [main, trail]) {
-    if (!el) continue;
-    el.getAnimations().forEach((a) => a.cancel());
-    el.style.left = r.x + 'px';
-    el.style.width = r.w + 'px';
-  }
+  main.style.left = '0px';
+  main.style.width = r.w + 'px';
+  main.style.transform = `translate3d(${r.x}px, 0, 0)`;
   dropPos = r;
 }
 
-// The drop stretches towards the new tab like liquid, then a second droplet
-// follows a moment later and merges back (goo filter does the blending).
+// Fast compositor transform glide (zero layout reflow or SVG goo filter lag)
 function slideDrop(to) {
-  const main0 = $('#dropMain');
-  let from = dropPos;
-  if (from && main0.getAnimations().length) { // interrupted mid-slide: start from where the drop visibly is
-    const d = $('#dock').getBoundingClientRect(), m = main0.getBoundingClientRect();
-    from = { x: Math.round(m.left - d.left - $('#dock').clientLeft), w: Math.round(m.width) };
-  }
-  if (!from || reduceMotion() || (from.x === to.x && from.w === to.w)) return placeDrop(to);
-  const main = $('#dropMain'), trail = $('#dropTrail');
-  const left = Math.min(from.x, to.x);
-  const right = Math.max(from.x + from.w, to.x + to.w);
-  const dir = to.x > from.x ? 1 : -1;
-  const st = (x, w, sy = 1, sx = 1) => ({ left: x + 'px', width: w + 'px', transform: `scale(${sx}, ${sy})` });
-  main.animate([
-    st(from.x, from.w),
-    { ...st(left, right - left, .86, 1), offset: .42 },
-    { ...st(to.x - dir * 4, to.w + 8, 1.06, 1), offset: .78 },
-    st(to.x, to.w),
-  ], { duration: 560, easing: 'cubic-bezier(.4,.1,.2,1)', fill: 'forwards' });
-  trail.animate([
-    { ...st(from.x, from.w, .8), opacity: 1 },
-    { ...st(from.x + dir * (Math.abs(to.x - from.x) * .55), from.w * .7, .66), offset: .5, opacity: 1 },
-    { ...st(to.x, to.w, 1), opacity: 1 },
-  ], { duration: 680, delay: 40, easing: 'cubic-bezier(.45,.05,.25,1)', fill: 'forwards' });
-  dropPos = to;
-  // Commit final geometry so layout stays correct after animations end.
-  Promise.allSettled([...main.getAnimations(), ...trail.getAnimations()].map((a) => a.finished)).then(() => {
-    if (dropPos === to) placeDrop(to);
-  });
+  placeDrop(to);
 }
 
 function slideViewIn(tab, dir) {
@@ -547,42 +531,80 @@ function renderChips() {
   }
 }
 
-const R = 14, CIRC = 2 * Math.PI * R;
+const R = 10, CIRC = 2 * Math.PI * R;
+
+function spawnCopySparks(x, y) {
+  if (!resolvedFx() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#0ea5e9', '#6366f1', '#ec4899', '#10b981', '#f59e0b', '#38bdf8'];
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('span');
+    s.className = 'prism-spark';
+    const ang = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.4;
+    const dist = 20 + Math.random() * 18;
+    s.style.left = `${x - 3}px`;
+    s.style.top = `${y - 3}px`;
+    s.style.background = colors[i % colors.length];
+    s.style.setProperty('--dx', `${Math.cos(ang) * dist}px`);
+    s.style.setProperty('--dy', `${Math.sin(ang) * dist}px`);
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 480);
+  }
+}
+
+function hashTint(str) {
+  let h = 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % 7;
+}
 
 function cardHtml(a, idx, total) {
   const title = a.issuer || a.name || 'Unnamed';
   const sub = a.issuer ? a.name : '';
   const isHotp = a.type === 'hotp';
   const hit = settings.siteAware !== false && !reorderMode && siteScore(a, activeHost) > 0;
-  return `<div class="card${hit ? ' site-match' : ''}" data-id="${a.id}">
-    <div class="avatar" style="background:${sevenColor(idx)}">${esc(title[0].toUpperCase())}</div>
-    <div class="info">
-      <div class="issuer">${a.pinned ? `<span class="pin-star" title="পিন করা">${ic('star','xs')}</span>` : ''}${esc(title)}</div>
-      ${sub ? `<div class="name">${esc(sub)}</div>` : ''}
-      <div class="code-row">
+  const tint = hashTint(title);
+  const rcLeft = a.backupCodes?.length ? a.backupCodes.filter((c) => !c.used).length : 0;
+  if (reorderMode) {
+    return `<div class="card b-tile" data-tint="${tint}" data-id="${a.id}">
+      <div class="avatar" style="background:${sevenColor(idx)}">${esc(title[0].toUpperCase())}</div>
+      <div class="b-mid">
+        <div class="issuer">${a.pinned ? `<span class="pin-star" title="পিন করা">${ic('star','xs')}</span>` : ''}${esc(title)}</div>
+        ${sub ? `<div class="name">${esc(sub)}</div>` : ''}
+      </div>
+      <div class="b-bot">
         <div class="code" data-code="${a.id}">······</div>
-        ${!isHotp ? `<span class="next-code" data-nextcode="${a.id}"></span>` : ''}
+        <div class="b-acts">
+          <button class="mini" data-move="-1" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>${ICONS.up}</button>
+          <button class="mini" data-move="1" ${idx === total - 1 ? 'disabled style="opacity:.3"' : ''}>${ICONS.down}</button>
+        </div>
       </div>
-      <div class="meta">
-        ${hit ? `<span class="tag site-tag">এই সাইট</span>` : ''}
-        ${a.group ? `<span class="tag">${esc(a.group)}</span>` : ''}
-        ${a.type !== 'totp' ? `<span class="tag">${a.type.toUpperCase()}</span>` : ''}
-        ${(a.backupCodes?.length) ? `<button type="button" class="tag rc-tag" data-rec="${a.id}" title="রিকভারি / ব্যাকআপ কোড">${ic('key','xs')} ${a.backupCodes.filter((c) => !c.used).length}/${a.backupCodes.length}</button>` : ''}
-        <span class="tag copied-tag hidden" data-copied="${a.id}">কপিড ${ic('check','xs')}</span>
+    </div>`;
+  }
+  return `<div class="card b-tile${hit ? ' site-match' : ''}" data-tint="${tint}" data-id="${a.id}">
+    ${!isHotp ? `<span class="next-code" data-nextcode="${a.id}"></span>` : ''}
+    <div class="b-top">
+      <div class="b-top-l">
+        <div class="avatar" style="background:${sevenColor(idx)}">${esc(title[0].toUpperCase())}</div>
+        ${hit ? `<span class="b-site-dot">সাইট</span>` : ''}
+        ${a.backupCodes?.length ? `<button type="button" class="b-rc-dot" data-rec="${a.id}" title="রিকভারি কোড: ${rcLeft}/${a.backupCodes.length}">${ic('key','xs')}${rcLeft}</button>` : ''}
       </div>
-    </div>
-    ${reorderMode ? `
-      <div class="card-actions">
-        <button class="mini" data-move="-1" ${idx === 0 ? 'disabled style="opacity:.3"' : ''}>${ICONS.up}</button>
-        <button class="mini" data-move="1" ${idx === total - 1 ? 'disabled style="opacity:.3"' : ''}>${ICONS.down}</button>
-      </div>` : `
       ${isHotp
         ? `<button class="mini" data-next="${a.id}" title="পরবর্তী কোড">${ICONS.next}</button>`
-        : `<div class="ring" data-ring="${a.id}"><svg viewBox="0 0 34 34"><circle class="bg" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5"/><circle class="fg" cx="17" cy="17" r="${R}" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg><span class="sec"></span></div>`}
-      <div class="card-actions">
+        : `<div class="ring" data-ring="${a.id}"><svg viewBox="0 0 24 24"><circle class="bg" cx="12" cy="12" r="${R}" fill="none" stroke-width="2.2"/><circle class="fg" cx="12" cy="12" r="${R}" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="${CIRC}" stroke-dashoffset="0"/></svg><span class="sec"></span></div>`}
+    </div>
+    <div class="b-mid">
+      <div class="issuer">${a.pinned ? `<span class="pin-star" title="পিন করা">${ic('star','xs')}</span>` : ''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(title)}</span></div>
+      ${sub ? `<div class="name">${esc(sub)}</div>` : ''}
+    </div>
+    <div class="b-bot">
+      <div class="code" data-code="${a.id}">······</div>
+      <div class="b-acts">
         <button class="mini" data-fill="${a.id}" title="বর্তমান ট্যাবে কোড অটো-ফিল">${ICONS.bolt}</button>
         <button class="mini" data-edit="${a.id}" title="এডিট / ডিলিট / QR">${ICONS.edit}</button>
-      </div>`}
+      </div>
+    </div>
+    <span class="b-copied-pill hidden" data-copied="${a.id}">কপিড ✓</span>
   </div>`;
 }
 
@@ -613,6 +635,7 @@ function render(resetLimit = true) {
   renderSiteBar(list);
   $('#empty').classList.toggle('hidden', vault.accounts.length > 0);
   const listEl = $('#list');
+  listEl.classList.toggle('reorder-mode', reorderMode);
   const cardsMarkup = sliced.map((a, i) => cardHtml(a, i, sliced.length)).join('');
   const moreMarkup = list.length > sliced.length
     ? `<button type="button" class="btn sm" id="loadMore2faBtn" style="margin:6px auto 12px;display:block">আরও ${list.length - sliced.length}টি দেখুন</button>`
@@ -684,10 +707,11 @@ function render(resetLimit = true) {
       if (settings.hideCodes && codeEl?.classList.contains('hide')) reveal(id);
       if (settings.autoCopy && raw && (await copyText(raw, true))) {
         bumpAccountUse(id);
+        spawnCopySparks(e.clientX || window.innerWidth / 2, e.clientY || window.innerHeight / 2);
         card.classList.add('copied');
         const tag = card.querySelector(`[data-copied="${id}"]`);
         tag?.classList.remove('hidden');
-        setTimeout(() => { card.classList.remove('copied'); tag?.classList.add('hidden'); }, 1200);
+        setTimeout(() => { card.classList.remove('copied'); tag?.classList.add('hidden'); }, 1100);
         toast('কোড কপি হয়েছে ✓');
       }
     };
@@ -695,11 +719,9 @@ function render(resetLimit = true) {
   tick(true);
 }
 
-function renderSiteBar(list) {
+function renderSiteBar() {
   const bar = $('#siteBar');
-  const n = settings.siteAware !== false && !reorderMode ? list.filter((a) => siteScore(a, activeHost) > 0).length : 0;
-  bar.classList.toggle('hidden', !activeHost || !n);
-  if (n) bar.innerHTML = `${ic('globe', 'sm')}<span><b>${esc(activeHost.replace(/^www\./, ''))}</b> — ${n}টি অ্যাকাউন্ট মিলেছে, সবার ওপরে দেখানো হচ্ছে</span>`;
+  if (bar) { bar.classList.add('hidden'); bar.innerHTML = ''; }
 }
 
 async function refreshHost() {
@@ -726,6 +748,7 @@ async function tick(force = false) {
     const step = a.type === 'hotp' ? a.counter : Math.floor(now / 1000 / period);
 
     if (force || lastCounters[a.id] !== step || !codeEl.dataset.raw) {
+      const wasSet = Boolean(codeEl.dataset.raw && lastCounters[a.id] !== undefined && lastCounters[a.id] !== step);
       lastCounters[a.id] = step;
       try {
         const [code, nextCode] = (nextEl && a.type !== 'hotp')
@@ -733,6 +756,12 @@ async function tick(force = false) {
           : [await generateCode(a, now), null];
         codeEl.dataset.raw = code;
         codeEl.textContent = formatCode(code);
+        if (wasSet && resolvedFx()) {
+          codeEl.classList.remove('rolled');
+          void codeEl.offsetWidth;
+          codeEl.classList.add('rolled');
+          setTimeout(() => codeEl.classList.remove('rolled'), 280);
+        }
         if (nextEl && nextCode !== null) {
           nextEl.textContent = '→ ' + formatCode(nextCode);
           nextEl.dataset.raw = nextCode;
@@ -850,7 +879,7 @@ document.addEventListener('keydown', (e) => {
     togglePrivacyShield();
   }
 }, true);
-$('#palBtn').onclick = openPaletteNow;
+if ($('#palBtn')) $('#palBtn').onclick = openPaletteNow;
 
 // ---------- boot ----------
 $('#fab').onclick = () => openAddMenu(ctx);
@@ -876,13 +905,24 @@ if ($('#qTabQr')) $('#qTabQr').onclick = async () => {
 };
 $('#menuBtn').onclick = () => openMenu(ctx);
 $('#syncBtn').onclick = () => openSync(ctx);
-$('#sideBtn').onclick = openSidePanel;
-if ($('#paletteBtn')) $('#paletteBtn').onclick = () => openAppearance({
-  mode: () => settings.theme,
-  palette: () => resolvedPalette(),
-  setMode: (m) => { settings.theme = m; persistAppearance(); },
-  setPalette: (p) => { settings.palette = p; persistAppearance(); },
-});
+if ($('#sideBtn')) $('#sideBtn').onclick = openSidePanel;
+function openAppearanceNow() {
+  openAppearance({
+    mode: () => settings.theme,
+    palette: () => resolvedPalette(),
+    fx: () => resolvedFx(),
+    setMode: (m) => { settings.theme = m; settings.uiVersion = 14; persistAppearance(); },
+    setPalette: (p) => { settings.palette = p; settings.uiVersion = 14; persistAppearance(); },
+    setFx: (on) => { settings.fx = Boolean(on); settings.uiVersion = 14; persistAppearance(); },
+  });
+}
+if ($('#paletteBtn')) $('#paletteBtn').onclick = openAppearanceNow;
+if ($('#fxBtn')) $('#fxBtn').onclick = () => {
+  settings.fx = !resolvedFx();
+  settings.uiVersion = 14;
+  persistAppearance();
+  toast(settings.fx ? '✨ অ্যানিমেশন ও ইফেক্ট চালু' : '⚡ লাইটওয়েট মোড (FX বন্ধ)');
+};
 function persistAppearance() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   try { chrome.storage?.local?.set?.({ authproSettings: settings }); } catch {}
@@ -890,6 +930,7 @@ function persistAppearance() {
 }
 $('#themeBtn').onclick = () => {
   settings.theme = resolvedTheme() === 'light' ? 'dark' : 'light';
+  settings.uiVersion = 14;
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   try { chrome.storage?.local?.set?.({ authproSettings: settings }); } catch {}
   applyTheme();
@@ -933,6 +974,7 @@ syncAuthLockStorage({ unlocked: settings.pinHash ? undefined : true });
 render();
 refreshSyncDot();
 switchTab(settings.activeTab);
+requestAnimationFrame(() => { if (currentTab) placeDrop(tabRect(currentTab)); });
 (async () => {
   if (!settings.pinHash) return;
   try {

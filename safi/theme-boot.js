@@ -1,13 +1,17 @@
-// প্রথম পেইন্টের আগেই বাইরের পপআপের থিম নেয় (সাদা ঝলকানি/ভুল মোড এড়াতে)
+// প্রথম পেইন্টের আগেই বাইরের পপআপের থিম নেয় (Liquid Prism Light Default)
 (function () {
-  var valid = ['obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic', 'onyx'];
+  var valid = ['prism', 'obsidian', 'emerald', 'sapphire', 'rosegold', 'amethyst', 'titanium', 'crimson', 'pearl', 'arctic'];
+  var r = document.documentElement;
   try {
     var p = JSON.parse(localStorage.getItem('voltkeyThemePrefs') || 'null');
-    var r = document.documentElement;
-    if (p && p.theme) r.setAttribute('data-theme', p.theme);
-    var pal = (p && valid.indexOf(p.palette) !== -1) ? p.palette : 'obsidian';
-    r.setAttribute('data-palette', pal);
-  } catch (e) {
-    document.documentElement.setAttribute('data-palette', 'obsidian');
-  }
+    if (p && p.uiVersion === 14) {
+      r.setAttribute('data-theme', p.theme === 'dark' ? 'dark' : 'light');
+      r.setAttribute('data-palette', valid.indexOf(p.palette) !== -1 ? p.palette : 'prism');
+      r.setAttribute('data-fx', p.fx === false ? 'off' : 'on');
+      return;
+    }
+  } catch (e) {}
+  r.setAttribute('data-theme', 'light');
+  r.setAttribute('data-palette', 'prism');
+  r.setAttribute('data-fx', 'on');
 })();

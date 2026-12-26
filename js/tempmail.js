@@ -308,7 +308,6 @@ export function createTempMailController(container) {
     const ok = await copyText(code, { auto });
     if (ok) {
       if (pendingOtp && pendingOtp.otp === code) pendingOtp = null;
-      window.__omnikeyTg?.haptic?.('success');
       toast(`🔑 OTP কোড ${code} অটো-কপি হয়েছে ✓`, '', null, 4500);
       return true;
     }
@@ -319,7 +318,6 @@ export function createTempMailController(container) {
         const clickedOk = await copyText(code);
         if (clickedOk) {
           if (pendingOtp?.otp === code) pendingOtp = null;
-          window.__omnikeyTg?.haptic?.('success');
           toast(`🔑 OTP কোড ${code} কপি হয়েছে ✓`, '', null, 3500);
         } else {
           toast(`OTP ${code} কপি ব্যর্থ হয়েছে — আবার ট্যাপ করুন`);
@@ -362,11 +360,6 @@ export function createTempMailController(container) {
     document.addEventListener('visibilitychange', (e) => {
       if (!document.hidden) flush(e, false);
     }, { passive: true });
-    try {
-      const twa = window.Telegram?.WebApp;
-      twa?.onEvent?.('activated', () => flush(null, false));
-      twa?.onEvent?.('viewportChanged', () => flush(null, false));
-    } catch {}
   }
 
   async function handleIncomingNewMessage(msg) {
@@ -1415,24 +1408,24 @@ export function createTempMailController(container) {
           const activeMeta = (state.addresses || []).find((x) => x?.addr && x.addr.toLowerCase() === String(addrText || '').toLowerCase());
           const isLocked = Boolean(activeMeta?.locked);
           return `
-        <div class="tm-hero-card tm-hero-compact" id="tmHeroCard" title="ক্লিক করলেই ইমেইল কপি হবে">
+        <div class="tm-prism-capsule" id="tmHeroCard" title="ক্লিক করলেই ইমেইল কপি হবে">
           <div class="tm-hero-row">
-            <code class="tm-hero-addr" id="tmAddrText" style="font-size:${addrFontSize(addrText)}">${esc(addrText)}</code>
+            <span class="sonar-orb" aria-hidden="true"><i></i></span>
+            <code class="tm-hero-addr" id="tmAddrText">${esc(addrText)}</code>
+            <span class="tm-live-chip">${isLocked ? '🔒 LOCK' : liveLabel === 'লাইভ' ? 'LIVE' : esc(liveLabel)}</span>
             <button type="button" class="tm-hero-lock" id="tmLockAddrBtn" data-locked="${isLocked ? '1' : '0'}" title="${isLocked ? 'লকড ঠিকানা — আনলক করতে ক্লিক করুন' : 'ঠিকানা লক করুন (ক্লিনআপে মুছবে না)'}">${isLocked ? '🔒' : '🔓'}</button>
-            <button class="tm-hero-copy" id="tmCopyBtn" title="কপি করুন">${ic('copy')}</button>
           </div>
-          ${isLocked ? '<span class="tm-hero-lock-pill">🔒 সুরক্ষিত ঠিকানা</span>' : ''}
+          <div class="tm-cap-acts">
+            <button type="button" class="tm-cap-btn pri" id="tmCopyBtn" title="কপি করুন">${ic('copy','sm')} কপি</button>
+            <button type="button" class="tm-cap-btn" id="tmRandBtn" title="নতুন র‍্যান্ডম মেইল">${ic('rotate','sm')} নতুন</button>
+            <button type="button" class="tm-cap-btn" id="tmFillBtn" title="বর্তমান ট্যাবে ইমেইল অটো-ফিল">${ic('boltFull','sm')} ফিল</button>
+            <button type="button" class="tm-cap-btn ${showMore ? 'active' : ''}" id="tmMoreToggle">আরও ${showMore ? '▴' : '▾'}</button>
+          </div>
         </div>`;
         })()}
-
-        <div class="tm-actions-min">
-          <button class="btn tm-btn-grad sm" id="tmRandBtn">${ic('rotate','sm')} র‍্যান্ডম</button>
-          <button class="btn sm" id="tmFillBtn" title="বর্তমান ট্যাবে ইমেইল অটো-ফিল">${ic('boltFull','sm')} ফিল</button>
-          <button class="btn sm tm-more-btn ${showMore ? 'active' : ''}" id="tmMoreToggle">আরও ${showMore ? '▴' : '▾'}</button>
-        </div>
-        <div class="mini-muted" style="font-size:10.5px;margin:-2px 0 8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-          <span style="color:var(--ok);font-weight:700">🛡️ আলাদা ইনবক্স:</span>
-          <span>Telegram Bot ও Mini App ইনবক্স একসাথে • Extension ইনবক্স আলাদা</span>
+        <div class="tm-iso-note">
+          <span style="color:var(--ok);font-weight:800">● আইসোলেটেড:</span>
+          <span>Extension মেইল শুধু এখানে • অন্য সব নাম Bot-এ যাবে</span>
         </div>
 
         ${showMore ? `
@@ -1568,7 +1561,10 @@ export function createTempMailController(container) {
       toast(`✓ কপি হয়েছে: ${state.activeAddr}`);
     };
     container.querySelector('#tmCopyBtn').onclick = copyActiveAddr;
-    container.querySelector('#tmHeroCard').onclick = copyActiveAddr;
+    container.querySelector('#tmHeroCard').onclick = (e) => {
+      if (e.target.closest('.tm-cap-acts') || e.target.closest('#tmLockAddrBtn')) return;
+      copyActiveAddr(e);
+    };
     const lockAddrBtn = container.querySelector('#tmLockAddrBtn');
     if (lockAddrBtn) {
       lockAddrBtn.onclick = async (e) => {
@@ -1743,29 +1739,23 @@ export function createTempMailController(container) {
       const rSet = new Set(state.localReadIds || []);
       state.messages = st.inboxCache.map((m) => (rSet.has(m.id) ? { ...m, read: true } : m));
     }
-    const inTg = Boolean(globalThis.window?.__omnikeyTg?.isTelegram);
-    const tgUid = globalThis.window?.__omnikeyTg?.user?.id || globalThis.window?.Telegram?.WebApp?.initDataUnsafe?.user?.id;
-    const tgCid = inTg && tgUid ? `tg_${tgUid}` : '';
-    const isLegacyExtInTg = Boolean(tgCid && st.clientId === 'ext_dadcdae2840b34deb858e9dd12f42036');
-    state.clientId = isLegacyExtInTg ? tgCid : (st.clientId || '');
+    state.clientId = String(st.clientId || '').startsWith('tg_') ? '' : (st.clientId || '');
     state.serverUrl = st.serverUrl || DEFAULT_SERVER;
-    state.activeAddr = isLegacyExtInTg ? '' : (st.activeAddr || '');
-    state.activeAddrId = isLegacyExtInTg ? '' : (st.activeAddrId || '');
-    state.recentAddrs = isLegacyExtInTg ? [] : (st.recentAddrs || []);
+    state.activeAddr = String(st.clientId || '').startsWith('tg_') ? '' : (st.activeAddr || '');
+    state.activeAddrId = String(st.clientId || '').startsWith('tg_') ? '' : (st.activeAddrId || '');
+    state.recentAddrs = st.recentAddrs || [];
     state.autoCopy = st.autoCopy !== undefined ? st.autoCopy : true;
     state.notify = st.notify !== undefined ? st.notify : true;
     state.sound = st.sound !== undefined ? st.sound : true;
     state.prefDomain = st.prefDomain !== undefined ? st.prefDomain : -1;
 
-    if (!state.clientId || isLegacyExtInTg) {
-      if (!state.clientId) {
-        state.clientId = tgCid || TEMP_MAIL_CONFIG.defaultClientId || (() => {
-          const bytes = new Uint8Array(16);
-          crypto.getRandomValues(bytes);
-          return 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-        })();
-      }
-      await setExtStorage({ clientId: state.clientId, ...(isLegacyExtInTg ? { activeAddr: '', activeAddrId: '', recentAddrs: [] } : {}) });
+    if (!state.clientId) {
+      state.clientId = TEMP_MAIL_CONFIG.defaultClientId || (() => {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return 'ext_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      })();
+      await setExtStorage({ clientId: state.clientId });
     }
     if (active) render();
 
